@@ -11,7 +11,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -22,24 +23,28 @@ import java.util.List;
 public class StorageManagementConfigService {
     private final StorageManagementConfigRepository storageManagementConfigRepository;
     private final JdbcTemplate jdbcTemplate;
+    private final TransactionTemplate readOnlyTransactionTemplate;
     private static final Logger logger = LoggerFactory.getLogger(StorageManagementConfigService.class);
 
     @Autowired
-    public StorageManagementConfigService(StorageManagementConfigRepository storageManagementConfigRepository, JdbcTemplate jdbcTemplate) {
+    public StorageManagementConfigService(StorageManagementConfigRepository storageManagementConfigRepository, JdbcTemplate jdbcTemplate, PlatformTransactionManager transactionManager) {
         this.storageManagementConfigRepository = storageManagementConfigRepository;
         this.jdbcTemplate = jdbcTemplate;
+        this.readOnlyTransactionTemplate = new TransactionTemplate(transactionManager);
+        this.readOnlyTransactionTemplate.setReadOnly(true);
     }
 
-    @Transactional(readOnly = true)
     public String validateQuery(String query) {
-        try {
-            MetadataExtractor extractor = new MetadataExtractor();
-            jdbcTemplate.query(query, extractor);
-            return extractor.getErrorMessage();
-        } catch (DataAccessException e) {
-            logger.warn(e.getMessage(), e);
-            return e.getCause().getMessage();
-        }
+        return readOnlyTransactionTemplate.execute(status -> {
+            try {
+                MetadataExtractor extractor = new MetadataExtractor();
+                jdbcTemplate.query(query, extractor);
+                return extractor.getErrorMessage();
+            } catch (DataAccessException e) {
+                logger.warn(e.getMessage(), e);
+                return e.getCause() != null ? e.getCause().getMessage() : e.getMessage();
+            }
+        });
     }
 
     public StorageManagementConfig saveOrUpdate(StorageManagementConfigContract configContract) throws ValidationException {
