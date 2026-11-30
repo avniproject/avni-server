@@ -170,6 +170,13 @@ public class UserController {
         }
     }
 
+    private void assertSuperAdminToActOnAccountAdmin(User user) {
+        // An organisation admin must not reset, delete or disable Avni staff (account admins); only a super admin can.
+        if (user != null && userService.isAdmin(user)) {
+            accessControlService.assertIsSuperAdmin();
+        }
+    }
+
     private String getRegionForUser(UserContract userContract) {
         if (StringUtils.hasText(userContract.getRegion())) {
             return userContract.getRegion();
@@ -237,6 +244,7 @@ public class UserController {
     @Transactional
     public ResponseEntity deleteUser(@PathVariable("id") Long id) {
         accessControlService.checkPrivilege(PrivilegeType.EditUserConfiguration);
+        assertSuperAdminToActOnAccountAdmin(userRepository.findOne(id));
         return userService.deleteUser(id);
     }
 
@@ -247,6 +255,7 @@ public class UserController {
         accessControlService.checkPrivilege(PrivilegeType.EditUserConfiguration);
         try {
             User user = userRepository.findOne(id);
+            assertSuperAdminToActOnAccountAdmin(user);
             User currentUser = userService.getCurrentUser();
             user.setAuditInfo(currentUser);
             boolean isAdmin = userService.isAdmin(user);
@@ -278,6 +287,7 @@ public class UserController {
         accessControlService.checkPrivilege(PrivilegeType.EditUserConfiguration);
         try {
             User user = userRepository.findOne(resetPasswordRequest.getUserId());
+            assertSuperAdminToActOnAccountAdmin(user);
             idpServiceFactory.getIdpService(user, userService.isAdmin(user)).resetPassword(user, resetPasswordRequest.getPassword());
             return new ResponseEntity<>(user, HttpStatus.CREATED);
         } catch (AWSCognitoIdentityProviderException ex) {

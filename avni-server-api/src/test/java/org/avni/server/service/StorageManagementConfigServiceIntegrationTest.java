@@ -1,12 +1,16 @@
 package org.avni.server.service;
 
 import org.avni.server.common.AbstractControllerIntegrationTest;
+import org.avni.server.domain.ValidationException;
+import org.avni.server.web.contract.StorageManagementConfigContract;
 import org.junit.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.jdbc.Sql;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 @Sql(value = {"/tear-down.sql"}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 @Sql(value = {"/tear-down.sql"}, executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
@@ -29,5 +33,24 @@ public class StorageManagementConfigServiceIntegrationTest extends AbstractContr
                 storageManagementConfigService.validateQuery("update encounter set name = 'foo' where id = 1"));
         assertEquals("ERROR: cannot execute DROP TABLE in a read-only transaction",
                 storageManagementConfigService.validateQuery("select id from individual where id = 1; DROP TABLE concept;"));
+    }
+
+    // The storage-management query is admin-supplied, and validation runs it against the database. A write smuggled
+    // into it (directly, or stacked after a `reset role` to escape the organisation) must not execute. The read-only
+    // transaction is the defence; it has to hold on the save path too, not only when validateQuery is called directly.
+    @Test
+    public void saveOrUpdateRejectsAWriteSmuggledIntoTheQuery() {
+        StorageManagementConfigContract contract = new StorageManagementConfigContract();
+        contract.setSqlQuery("reset role; delete from concept where id = 1; select id from individual");
+        contract.setBatchSize(100);
+        try {
+            storageManagementConfigService.saveOrUpdate(contract);
+            fail("a write smuggled into the storage-management query must be rejected by validation");
+        } catch (ValidationException expected) {
+            assertTrue("expected a read-only transaction error, got: " + expected.getMessage(),
+                    expected.getMessage().toLowerCase().contains("read-only transaction"));
+        }
+        assertNull("nothing should have been persisted when validation fails",
+                storageManagementConfigService.getStorageManagementConfig());
     }
 }
