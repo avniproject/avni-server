@@ -93,6 +93,7 @@ public class BundleService extends RoleSwitchableRepository {
     @Transactional(rollbackFor = Exception.class)
     public ByteArrayOutputStream generateBundleForOrg(Long organisationId) throws IOException {
         Organisation currentContextOrg = UserContextHolder.getOrganisation();
+        entityManager.flush();
         try {
             setRoleToNone();
             Organisation org = organisationRepository.findOne(organisationId);
@@ -100,6 +101,7 @@ public class BundleService extends RoleSwitchableRepository {
             setRoleToOtherUser(org.getDbUser());
             return createBundle(org, true);
         } finally {
+            entityManager.clear();
             UserContextHolder.getUserContext().setOrganisation(currentContextOrg);
             setRoleToOtherUser(currentContextOrg.getDbUser());
         }
