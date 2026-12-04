@@ -58,6 +58,7 @@ import static java.lang.String.format;
 public class MediaController {
     public static final int MAX_UPLOAD_URLS_PER_REQUEST = 50;
 
+    private static final String INVALID_MEDIA_LINK_PAGE = "/#/invalid-media-link";
     private final Logger logger;
     private final S3Service s3Service;
     private final StorageServiceProvider storageServiceProvider;
@@ -397,13 +398,22 @@ public class MediaController {
     public void downloadFile(@RequestParam String url, HttpServletRequest request, HttpServletResponse response) throws UnsupportedEncodingException {
         User user = UserContextHolder.getUser();
         if (user == null) {
-            String originalUrl = format("/web/media?url=%s", request.getParameter("url"));
+            String originalUrl = format("/web/media?url=%s", URLEncoder.encode(request.getParameter("url"), "UTF-8"));
             String redirectUrl = format("/?redirect_url=%s", URLEncoder.encode(originalUrl, "UTF-8"));
             response.setHeader("Location", redirectUrl);
         } else {
-            response.setHeader("Location", storageFor(url).generateMediaDownloadUrl(url).toString());
+            response.setHeader("Location", signedMediaUrlOrInvalidLinkPage(url));
         }
         response.setStatus(HttpServletResponse.SC_MOVED_TEMPORARILY);
+    }
+
+    private String signedMediaUrlOrInvalidLinkPage(String url) {
+        try {
+            return storageFor(url).generateMediaDownloadUrl(url).toString();
+        } catch (AccessDeniedException | IllegalArgumentException e) {
+            logger.warn("Cannot open media link '{}': {}", url.replaceAll("[\\r\\n]", "_"), e.getMessage());
+            return INVALID_MEDIA_LINK_PAGE;
+        }
     }
 
     @PostMapping("/web/uploadMedia")
