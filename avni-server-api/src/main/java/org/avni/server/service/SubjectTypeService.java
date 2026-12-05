@@ -108,6 +108,7 @@ public class SubjectTypeService implements NonScopeAwareService {
         if (isSubjectTypeNotPresentInDB) {
             subjectType = new SubjectType();
         }
+        validateShouldSyncByLocation(subjectTypeRequest.getName(), subjectTypeRequest.getType(), subjectTypeRequest.isShouldSyncByLocation(), subjectTypeRequest.isVoided());
         validateAttendanceEligibilityAndConfig(subjectTypeRequest, subjectType);
         // During bundle import the referenced Concept may not have been processed yet (subjectTypes.json
         // runs before concepts.json), so the strict UUID-resolves check would falsely fail every import.
@@ -459,5 +460,10 @@ public class SubjectTypeService implements NonScopeAwareService {
         public SubjectType getSubjectType() {
             return subjectType;
         }
+    }
+
+    public void validateShouldSyncByLocation(String name, String type, boolean shouldSyncByLocation, boolean voided) {
+        if (shouldSyncByLocation || voided || Subject.User.toString().equals(type)) return;
+        throw new BadRequestError(String.format("Subject type '%s' must have \"Sync by location\" on. The user's catchment is required for every subject type except User.", name));
     }
 }
