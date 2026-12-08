@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import org.avni.server.application.Format;
+import org.avni.server.application.Subject;
 import org.avni.server.domain.DeclarativeRule;
 import org.avni.server.domain.JsonObject;
 import org.avni.server.domain.SubjectType;
@@ -44,7 +45,7 @@ public class SubjectTypeContract extends ReferenceDataContract {
     private String iconFileS3Key;
     @JsonProperty(value = "directlyAssignable")
     private boolean isDirectlyAssignable;
-    private boolean shouldSyncByLocation;
+    private Boolean shouldSyncByLocation;
     private String syncRegistrationConcept1;
     private String syncRegistrationConcept2;
     @JsonProperty(value = "syncRegistrationConcept1Usable")
@@ -194,10 +195,10 @@ public class SubjectTypeContract extends ReferenceDataContract {
     }
 
     public boolean isShouldSyncByLocation() {
-        return shouldSyncByLocation;
+        return shouldSyncByLocation != null ? shouldSyncByLocation : !Subject.User.name().equals(type);
     }
 
-    public void setShouldSyncByLocation(boolean shouldSyncByLocation) {
+    public void setShouldSyncByLocation(Boolean shouldSyncByLocation) {
         this.shouldSyncByLocation = shouldSyncByLocation;
     }
 

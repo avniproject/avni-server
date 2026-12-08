@@ -1,6 +1,7 @@
 package org.avni.server.domain;
 
 import java.io.Serializable;
+import java.util.Objects;
 
 public class RuledEntity implements Serializable {
     private String uuid;
@@ -31,5 +32,17 @@ public class RuledEntity implements Serializable {
 
     private String sanitizeStr(Object o) {
         return o == null || o.equals("null") || o.equals("") ? null : o.toString();
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof RuledEntity that)) return false;
+        return Objects.equals(uuid, that.uuid) && type == that.type;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(uuid, type);
     }
 }

@@ -146,6 +146,7 @@ public class SubjectTypeController implements RestControllerResourceProcessor<Su
                     ReactAdminUtil.generateJsonError("Can't save subjectType with empty type")
             );
         }
+        subjectTypeService.validateShouldSyncByLocation(request.getName(), request.getType(), request.isShouldSyncByLocation(), request.isVoided());
         boolean requestedIsGroup = Subject.Group.toString().equals(request.getType()) || Subject.Household.toString().equals(request.getType());
         boolean requestedIsHousehold = Subject.Household.toString().equals(request.getType());
         boolean requestedAttendanceEnabled = Boolean.TRUE.equals(request.isAttendanceEnabled());
@@ -237,6 +238,7 @@ public class SubjectTypeController implements RestControllerResourceProcessor<Su
                     ReactAdminUtil.generateJsonError("Can't save subjectType with empty type")
             );
         }
+        subjectTypeService.validateShouldSyncByLocation(request.getName(), request.getType(), request.isShouldSyncByLocation(), request.isVoided());
         SubjectType subjectType = operationalSubjectType.getSubjectType();
         boolean wasAttendanceEnabled = subjectType.isAttendanceEnabled();
         boolean requestedIsGroup = Subject.Group.toString().equals(request.getType()) || Subject.Household.toString().equals(request.getType());

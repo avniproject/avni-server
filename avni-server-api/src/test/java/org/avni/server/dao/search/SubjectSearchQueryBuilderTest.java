@@ -91,7 +91,9 @@ public class SubjectSearchQueryBuilderTest {
         System.out.println(sql);
         assertThat(sql).isNotEmpty();
         assertThat(sql).contains("i.subject_type_id = :subjectTypeId");
-        assertThat(sql).contains("'Individual' as \"subjectTypeName\"");
+        assertThat(sql).contains("cast(:subjectTypeName as text) as \"subjectTypeName\"");
+        assertThat(sql).doesNotContain("Individual");
+        assertThat(query.getParameters().get("subjectTypeName")).isEqualTo("Individual");
         assertThat(sql).doesNotContain(SubjectSearchQueryBuilder.SubjectTypeColumn);
         assertThat(sql).doesNotContain(SubjectSearchQueryBuilder.SubjectTypeJoin);
     }
@@ -120,7 +122,7 @@ public class SubjectSearchQueryBuilderTest {
         assertThat(query.getParameters().containsValue("%two%")).isTrue();
         assertThat(query.getParameters().containsValue("%tokens%")).isTrue();
         assertThat(query.getParameters().containsValue("%andAnother%")).isTrue();
-        assertThat(query.getParameters().size()).isEqualTo(6);
+        assertThat(query.getParameters().size()).isEqualTo(7);
     }
 
     @Test
@@ -129,7 +131,7 @@ public class SubjectSearchQueryBuilderTest {
                 .withSubjectTypeFilter(subjectType)
                 .withAgeFilter(new IntegerRange(1, null))
                 .build(subjectType);
-        assertThat(query.getParameters().size()).isEqualTo(4);
+        assertThat(query.getParameters().size()).isEqualTo(5);
     }
 
     @Test
@@ -138,14 +140,14 @@ public class SubjectSearchQueryBuilderTest {
                 .withSubjectTypeFilter(subjectType)
                 .withGenderFilter(null)
                 .build(subjectType);
-        assertThat(query.getParameters().size()).isEqualTo(3);
+        assertThat(query.getParameters().size()).isEqualTo(4);
 
         ArrayList<String> genders = new ArrayList<>();
         genders.add("firstGenderUuid");
         query = new SubjectSearchQueryBuilder()
                 .withGenderFilter(genders)
                 .build(subjectType);
-        assertThat(query.getParameters().size()).isEqualTo(3);
+        assertThat(query.getParameters().size()).isEqualTo(4);
     }
 
     @Test
@@ -154,7 +156,7 @@ public class SubjectSearchQueryBuilderTest {
                 .withSubjectTypeFilter(subjectType)
                 .withEncounterDateFilter(new DateRange("2021-01-01", "2022-01-01"))
                 .build(subjectType);
-        assertThat(query.getParameters().size()).isEqualTo(5);
+        assertThat(query.getParameters().size()).isEqualTo(6);
     }
 
     @Test
@@ -164,7 +166,7 @@ public class SubjectSearchQueryBuilderTest {
                 .withProgramEncounterDateFilter(new DateRange("2021-01-01", "2022-01-01"))
                 .withProgramEnrolmentDateFilter(new DateRange("2021-01-01", "2022-01-01"))
                 .build(subjectType);
-        assertThat(query.getParameters().size()).isEqualTo(7);
+        assertThat(query.getParameters().size()).isEqualTo(8);
     }
 
     @Test
@@ -247,7 +249,7 @@ public class SubjectSearchQueryBuilderTest {
         String sql = new SubjectSearchQueryBuilder().withCustomFields(null).build(subjectType).getSql();
 
         assertThat(sql).doesNotContain("c-verdict").doesNotContain("AI verdict");
-        assertThat(sql).contains("i.observations ->> 'c-seen' as \"Seen answer\"");
+        assertThat(sql).contains("i.observations ->> :customFieldConcept0 as \"Seen answer\"").doesNotContain("c-seen");
     }
 
     @Test
@@ -256,7 +258,7 @@ public class SubjectSearchQueryBuilderTest {
 
         String sql = new SubjectSearchQueryBuilder().withCustomFields(null).build(subjectType).getSql();
 
-        assertThat(sql).contains("i.observations ->> 'c-seen' as \"Seen answer\"");
+        assertThat(sql).contains("i.observations ->> :customFieldConcept0 as \"Seen answer\"").doesNotContain("c-seen");
     }
 
     @Test
@@ -359,8 +361,8 @@ public class SubjectSearchQueryBuilderTest {
 
         String sql = new SubjectSearchQueryBuilder().withTimeZone("Asia/Kolkata").withCustomFields(null).build(subjectType).getSql();
 
-        assertThat(sql).contains("at time zone 'Asia/Kolkata' as date) when i.observations ->> 'c-lmp' ~ '" + BaseSubjectSearchQueryBuilder.DATE_PATTERN
-                + "' then cast(i.observations ->> 'c-lmp' as date) end) as \"LMP\"");
+        assertThat(sql).contains("at time zone 'Asia/Kolkata' as date) when i.observations ->> :customFieldConcept0 ~ '" + BaseSubjectSearchQueryBuilder.DATE_PATTERN
+                + "' then cast(i.observations ->> :customFieldConcept0 as date) end) as \"LMP\"").doesNotContain("c-lmp");
     }
 
     @Test
@@ -389,7 +391,7 @@ public class SubjectSearchQueryBuilderTest {
     public void searchAllAlsoLooksAtSubjectsWithoutAnEnrolment() {
         String sql = new SubjectSearchQueryBuilder().withSearchAll("alpha").build(subjectType).getSql();
 
-        assertThat(sql).contains(" or i.id in (select penr.individual_id from program_enrolment penr where penr.is_voided is false and penr.program_exit_date_time is null and (case when cast(penr.observations as text) ilike :searchAllStored");
+        assertThat(sql).contains(" or i.id in (select penr.individual_id from program_enrolment penr where penr.organisation_id = null and penr.is_voided is false and penr.program_exit_date_time is null and (case when cast(penr.observations as text) ilike :searchAllStored");
         assertThat(sql).doesNotContain("join program_enrolment penr on penr.individual_id = i.id");
     }
 
@@ -659,7 +661,7 @@ public class SubjectSearchQueryBuilderTest {
                 .withProgramEnrolmentDateFilter(new DateRange("2026-01-01", "2026-03-31"))
                 .build(subjectType).getSql();
 
-        assertThat(sql).contains("from program_enrolment penr where penr.enrolment_date_time is not null and penr.is_voided is false and penr.program_exit_date_time is null");
+        assertThat(sql).contains("from program_enrolment penr where penr.organisation_id = null and penr.enrolment_date_time is not null and penr.is_voided is false and penr.program_exit_date_time is null");
     }
 
     @Test
@@ -804,9 +806,9 @@ public class SubjectSearchQueryBuilderTest {
         String ticked = tickedProgramA(true).withSearchAll("alpha").build(subjectType).getSql();
         String none = tickedProgramA(false).withSearchAll("alpha").build(subjectType).getSql();
 
-        assertThat(ticked).contains("from program_enrolment penr where penr.is_voided is false and penr.program_exit_date_time is null and " + TICKED_PROGRAMS + " and (case when cast(penr.observations as text) ilike :searchAllStored");
+        assertThat(ticked).contains("from program_enrolment penr where penr.organisation_id = null and penr.is_voided is false and penr.program_exit_date_time is null and " + TICKED_PROGRAMS + " and (case when cast(penr.observations as text) ilike :searchAllStored");
         assertThat(ticked).contains(FULL_NAME_SEARCH).contains("(case when cast(i.observations as text) ilike :searchAllStored");
-        assertThat(none).contains("from program_enrolment penr where penr.is_voided is false and penr.program_exit_date_time is null and (case when cast(penr.observations as text) ilike :searchAllStored")
+        assertThat(none).contains("from program_enrolment penr where penr.organisation_id = null and penr.is_voided is false and penr.program_exit_date_time is null and (case when cast(penr.observations as text) ilike :searchAllStored")
                 .doesNotContain(TICKED_PROGRAMS);
     }
 
@@ -814,7 +816,7 @@ public class SubjectSearchQueryBuilderTest {
     public void searchAllLooksAtExitedEnrolmentsOnlyWithIncludeExited() {
         String withExited = new SubjectSearchQueryBuilder().withIncludeExitedEnrolments(true).withSearchAll("alpha").build(subjectType).getSql();
 
-        assertThat(withExited).contains("from program_enrolment penr where penr.is_voided is false and (case when cast(penr.observations as text) ilike :searchAllStored")
+        assertThat(withExited).contains("from program_enrolment penr where penr.organisation_id = null and penr.is_voided is false and (case when cast(penr.observations as text) ilike :searchAllStored")
                 .doesNotContain("program_exit_date_time is null");
     }
 
@@ -860,7 +862,7 @@ public class SubjectSearchQueryBuilderTest {
                 .withProgramsFilter(Collections.singletonList("p-qa"), true, false)
                 .build(subjectType).getSql();
 
-        assertThat(sql).contains("from program_enrolment penr where penr.enrolment_date_time is not null and penr.is_voided is false and " + TICKED_PROGRAMS + "\n")
+        assertThat(sql).contains("from program_enrolment penr where penr.organisation_id = null and penr.enrolment_date_time is not null and penr.is_voided is false and " + TICKED_PROGRAMS + "\n")
                 .doesNotContain("program_exit_date_time is null");
     }
 
@@ -881,5 +883,20 @@ public class SubjectSearchQueryBuilderTest {
         when(organisationConfigService.getSettingsByKey(OrganisationConfigSettingKey.searchResultFields.toString()))
                 .thenReturn(setting);
         return setting;
+    }
+
+    @Test
+    public void subqueriesShouldBeScopedToTheCurrentOrganisation() {
+        UserContextHolder.getOrganisation().setId(21L);
+        String sql = new SubjectSearchQueryBuilder()
+                .withEncounterDateFilter(new DateRange("2025-01-01", null))
+                .withProgramEnrolmentDateFilter(new DateRange("2025-01-01", null))
+                .withProgramEncounterDateFilter(new DateRange("2025-01-01", null))
+                .withSearchAll("abc")
+                .build(subjectType).getSql();
+        assertThat(sql).doesNotContain(BaseSubjectSearchQueryBuilder.ORGANISATION_ID_PLACEHOLDER);
+        assertThat(sql).contains("e.organisation_id = 21");
+        assertThat(sql).contains("penc.organisation_id = 21");
+        assertThat(sql.split("penr.organisation_id = 21", -1).length - 1).isEqualTo(3);
     }
 }

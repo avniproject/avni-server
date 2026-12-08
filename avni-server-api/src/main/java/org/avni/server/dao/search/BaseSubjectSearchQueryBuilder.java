@@ -27,9 +27,10 @@ import java.util.stream.Collectors;
 public class BaseSubjectSearchQueryBuilder<T> {
     private final Logger logger;
 
-    protected static final String ENCOUNTER_FILTER = "i.id in (select e.individual_id from encounter e where e.encounter_date_time is not null and e.is_voided is false\n";
-    protected static final String PROGRAM_ENROLMENT_FILTER = "i.id in (select penr.individual_id from program_enrolment penr where penr.enrolment_date_time is not null and penr.is_voided is false\n";
-    protected static final String PROGRAM_ENCOUNTER_FILTER = "i.id in (select penr.individual_id from program_enrolment penr join program_encounter penc on penc.program_enrolment_id = penr.id where penc.encounter_date_time is not null and penc.is_voided is false and penr.is_voided is false\n";
+    protected static final String ORGANISATION_ID_PLACEHOLDER = "$ORGANISATION_ID";
+    protected static final String ENCOUNTER_FILTER = "i.id in (select e.individual_id from encounter e where e.organisation_id = " + ORGANISATION_ID_PLACEHOLDER + " and e.encounter_date_time is not null and e.is_voided is false\n";
+    protected static final String PROGRAM_ENROLMENT_FILTER = "i.id in (select penr.individual_id from program_enrolment penr where penr.organisation_id = " + ORGANISATION_ID_PLACEHOLDER + " and penr.enrolment_date_time is not null and penr.is_voided is false\n";
+    protected static final String PROGRAM_ENCOUNTER_FILTER = "i.id in (select penr.individual_id from program_enrolment penr join program_encounter penc on penc.program_enrolment_id = penr.id where penr.organisation_id = " + ORGANISATION_ID_PLACEHOLDER + " and penc.organisation_id = " + ORGANISATION_ID_PLACEHOLDER + " and penc.encounter_date_time is not null and penc.is_voided is false and penr.is_voided is false\n";
     public static final String FULL_NAME = "concat_ws(' ', nullif(i.first_name, ''), nullif(i.middle_name, ''), nullif(i.last_name, ''))";
     private static final String NUMBER_PATTERN = "-?[0-9]{1,30}(\\.[0-9]{1,30})?";
     private static final String PART_OF_A_NUMBER_PATTERN = "-?[0-9]*\\.?[0-9]+\\.?";
@@ -50,6 +51,7 @@ public class BaseSubjectSearchQueryBuilder<T> {
     private final Map<String, Object> parameters = new HashMap<>();
     private boolean forCount;
     private final Set<String> customFields = new HashSet<>();
+    private final Map<String, String> customFieldConceptParameters = new HashMap<>();
     public static final String DEFAULT_TIME_ZONE = "Asia/Kolkata";
     private String timeZone = DEFAULT_TIME_ZONE;
     private boolean includeExitedEnrolments;
@@ -64,7 +66,8 @@ public class BaseSubjectSearchQueryBuilder<T> {
         StringBuilder query = new StringBuilder();
         query.append(baseQuery);
 
-        query.append(String.format("\n where i.organisation_id = %d and\n", UserContextHolder.getOrganisation().getId()));
+        Long organisationId = UserContextHolder.getOrganisation().getId();
+        query.append(String.format("\n where i.organisation_id = %d and\n", organisationId));
 
         query.append(String.join(" \nand ", allWhereClauses()));
         query.append(groupByClause);
@@ -90,7 +93,8 @@ public class BaseSubjectSearchQueryBuilder<T> {
                     .toString();
         }
         String customFieldString = customFields.isEmpty() ? "" : ",\n".concat(String.join(",\n", customFields));
-        String queryWithCustomFields = finalQuery.replace(" $CUSTOM_FIELDS", customFieldString);
+        String queryWithCustomFields = finalQuery.replace(" $CUSTOM_FIELDS", customFieldString)
+                .replace(ORGANISATION_ID_PLACEHOLDER, String.valueOf(organisationId));
         logger.trace(parameters.toString());
         return new SqlQuery(queryWithCustomFields, parameters);
     }
@@ -165,13 +169,25 @@ public class BaseSubjectSearchQueryBuilder<T> {
 
     protected void addCustomFields(org.avni.server.domain.Concept concept) {
         String alias = escapeSqlIdentifier(concept.getName());
+        String uuidParam = customFieldConceptParameter(concept.getUuid());
         if (concept.isCoded()) {
-            customFields.add(String.format("multi_select_coded(i.observations -> '%s') as \"%s\"", concept.getUuid(), alias));
+            customFields.add(String.format("multi_select_coded(i.observations -> :%s) as \"%s\"", uuidParam, alias));
         } else if (concept.getDataType().equals(ConceptDataType.Date.toString())) {
-            customFields.add(String.format("%s as \"%s\"", observationAsDate(String.format("i.observations ->> '%s'", concept.getUuid())), alias));
+            customFields.add(String.format("%s as \"%s\"", observationAsDate(String.format("i.observations ->> :%s", uuidParam)), alias));
         } else {
-            customFields.add(String.format("i.observations ->> '%s' as \"%s\"", concept.getUuid(), alias));
+            customFields.add(String.format("i.observations ->> :%s as \"%s\"", uuidParam, alias));
         }
+    }
+
+    // A concept's uuid is whatever its save request sent, and this query runs with row-level security off,
+    // so it is bound, never pasted (found with avni-security#97). One parameter per distinct uuid keeps
+    // customFields de-duplicating a concept listed twice.
+    private String customFieldConceptParameter(String conceptUuid) {
+        return customFieldConceptParameters.computeIfAbsent(conceptUuid, uuid -> {
+            String name = "customFieldConcept" + customFieldConceptParameters.size();
+            parameters.put(name, uuid);
+            return name;
+        });
     }
 
     // The concept name is interpolated as a SQL column alias (as "..."). Double any embedded
@@ -325,7 +341,7 @@ public class BaseSubjectSearchQueryBuilder<T> {
         if (partOfANumber) parameters.put("searchAllNumber", numberValueContaining(searchString));
         whereClauses.add("(" + FULL_NAME + " ilike :searchAll" +
                 " or " + answersContainSearchAll("i.observations", partOfANumber) +
-                " or i.id in (select penr.individual_id from program_enrolment penr where penr.is_voided is false" + exitRule() + tickedProgramsRule() + " and " + answersContainSearchAll("penr.observations", partOfANumber) + "))");
+                " or i.id in (select penr.individual_id from program_enrolment penr where penr.organisation_id = " + ORGANISATION_ID_PLACEHOLDER + " and penr.is_voided is false" + exitRule() + tickedProgramsRule() + " and " + answersContainSearchAll("penr.observations", partOfANumber) + "))");
         if (partOfANumber) {
             searchAllText = searchString;
             searchAllExactAnswer = answerValueEqualTo(searchString);
@@ -446,11 +462,9 @@ public class BaseSubjectSearchQueryBuilder<T> {
                     String value = c.getValues().get(i);
                     String param = "codedConceptValue" + ci + "00" + i;
                     addParameter(param, value);
-                    String sql = "case when JSONB_TYPEOF(" + tableAlias + ".observations->:" + conceptUuidParam + ") = 'array'" +
-                            "then " +
-                            tableAlias + ".observations -> :" + conceptUuidParam + " @> to_jsonb(cast(:" + param + " as text)) " +
-                            "else " +
-                            tableAlias + ".observations ->> :" + conceptUuidParam + "= :" + param + " end";
+                    // Containment, so the GIN index on observations can serve it: a multi-select answer is an array holding the value, a single answer is the value itself.
+                    String sql = "(" + tableAlias + ".observations @> jsonb_build_object(cast(:" + conceptUuidParam + " as text), jsonb_build_array(cast(:" + param + " as text)))" +
+                            " or " + tableAlias + ".observations @> jsonb_build_object(cast(:" + conceptUuidParam + " as text), cast(:" + param + " as text)))";
                     conditions.add(sql);
                 }
                 String codedFilter = String.join(" or ", conditions);

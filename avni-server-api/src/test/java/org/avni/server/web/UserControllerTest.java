@@ -4,11 +4,13 @@ import org.avni.server.dao.*;
 import org.avni.server.domain.User;
 import org.avni.server.domain.accessControl.AvniAccessException;
 import org.avni.server.domain.accessControl.PrivilegeType;
+import org.avni.server.service.IdpService;
 import org.avni.server.service.IdpServiceFactory;
 import org.avni.server.service.abha.AbhaHealthCentreService;
 import org.avni.server.service.ResetSyncService;
 import org.avni.server.service.UserService;
 import org.avni.server.service.accessControl.AccessControlService;
+import org.avni.server.web.request.ResetPasswordRequest;
 import org.avni.server.web.request.UserContract;
 import org.junit.Before;
 import org.junit.Test;
@@ -114,6 +116,67 @@ public class UserControllerTest {
         verify(accessControlService, times(2)).assertIsSuperAdmin();
         verify(userService).createUser(any(User.class), any(), eq(Collections.singletonList(ACCOUNT_ID)), anyList());
         verify(userService).updateUser(same(existingUser), eq(Collections.singletonList(ACCOUNT_ID)), anyList());
+    }
+
+    @Test
+    public void organisationAdminCannotResetAnAccountAdminsPassword() {
+        callerIsAnOrganisationAdmin();
+        when(userRepository.findOne(20L)).thenReturn(existingUser);
+        when(userService.isAdmin(existingUser)).thenReturn(true);
+        try {
+            controller.resetPassword(aResetPasswordRequest(20L));
+            fail("an organisation admin must not be able to reset an account admin's password");
+        } catch (AvniAccessException expected) {
+        }
+        verifyNoInteractions(idpServiceFactory);
+    }
+
+    @Test
+    public void organisationAdminCannotDeleteAnAccountAdmin() {
+        callerIsAnOrganisationAdmin();
+        when(userRepository.findOne(20L)).thenReturn(existingUser);
+        when(userService.isAdmin(existingUser)).thenReturn(true);
+        try {
+            controller.deleteUser(20L);
+            fail("an organisation admin must not be able to delete an account admin");
+        } catch (AvniAccessException expected) {
+        }
+        verify(userService, never()).deleteUser(any());
+    }
+
+    @Test
+    public void organisationAdminCannotDisableAnAccountAdmin() {
+        callerIsAnOrganisationAdmin();
+        when(userRepository.findOne(20L)).thenReturn(existingUser);
+        when(userService.isAdmin(existingUser)).thenReturn(true);
+        try {
+            controller.disableUser(20L, true);
+            fail("an organisation admin must not be able to disable an account admin");
+        } catch (AvniAccessException expected) {
+        }
+        verifyNoInteractions(idpServiceFactory);
+    }
+
+    @Test
+    public void organisationAdminCanStillResetAnOrdinaryUsersPassword() throws Exception {
+        callerIsAnOrganisationAdmin();
+        when(userRepository.findOne(20L)).thenReturn(existingUser);
+        when(userService.isAdmin(existingUser)).thenReturn(false);
+        IdpService idpService = mock(IdpService.class);
+        when(idpServiceFactory.getIdpService(any(User.class), anyBoolean())).thenReturn(idpService);
+        when(idpService.resetPassword(any(User.class), any())).thenReturn(true);
+
+        controller.resetPassword(aResetPasswordRequest(20L));
+
+        verify(idpService).resetPassword(same(existingUser), any());
+        verify(accessControlService, never()).assertIsSuperAdmin();
+    }
+
+    private static ResetPasswordRequest aResetPasswordRequest(long userId) {
+        ResetPasswordRequest request = new ResetPasswordRequest();
+        request.setUserId(userId);
+        request.setPassword("new-password");
+        return request;
     }
 
     private static UserContract aUser(String username, List<Long> accountIds) {
