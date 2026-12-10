@@ -96,6 +96,6 @@ public class CodedConceptFilterIntegrationTest extends AbstractControllerIntegra
         assertThat(search(fever)).containsExactlyInAnyOrder(single.getUuid(), multi.getUuid());
         assertThat(search(cough)).containsExactlyInAnyOrder(multi.getUuid(), multiOther.getUuid());
         assertThat(search(fever, rash)).containsExactlyInAnyOrder(single.getUuid(), multi.getUuid(), other.getUuid(), multiOther.getUuid());
-        assertThat(search(answerUuid("Rash").replace('a', 'b'))).isEmpty();
+        assertThat(search(java.util.UUID.randomUUID().toString())).isEmpty();
     }
 }

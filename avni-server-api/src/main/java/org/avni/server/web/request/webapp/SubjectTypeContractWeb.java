@@ -2,6 +2,7 @@ package org.avni.server.web.request.webapp;
 
 import org.avni.server.application.FormMapping;
 import org.avni.server.application.Format;
+import org.avni.server.application.Subject;
 import org.avni.server.domain.JsonObject;
 import org.avni.server.domain.OperationalSubjectType;
 import org.avni.server.domain.SubjectType;
@@ -50,7 +51,7 @@ public class SubjectTypeContractWeb {
     private FormatContract validLastNameFormat;
     private String iconFileS3Key;
     private boolean isDirectlyAssignable;
-    private boolean shouldSyncByLocation;
+    private Boolean shouldSyncByLocation;
     private String syncRegistrationConcept1;
     private String syncRegistrationConcept2;
     private Boolean isSyncRegistrationConcept1Usable;
@@ -328,10 +329,10 @@ public class SubjectTypeContractWeb {
     }
 
     public boolean isShouldSyncByLocation() {
-        return shouldSyncByLocation;
+        return shouldSyncByLocation != null ? shouldSyncByLocation : !Subject.User.name().equals(type);
     }
 
-    public void setShouldSyncByLocation(boolean shouldSyncByLocation) {
+    public void setShouldSyncByLocation(Boolean shouldSyncByLocation) {
         this.shouldSyncByLocation = shouldSyncByLocation;
     }
 

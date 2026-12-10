@@ -1,6 +1,7 @@
 package org.avni.server.web;
 
 import com.amazonaws.HttpMethod;
+import com.amazonaws.services.s3.model.AmazonS3Exception;
 import org.avni.server.dao.GroupRepository;
 import org.avni.server.dao.UserGroupRepository;
 import org.avni.server.domain.Organisation;
@@ -29,15 +30,21 @@ import org.mockito.Mock;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.util.UriComponents;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.ByteArrayInputStream;
 import java.net.URL;
+import java.net.URLDecoder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
@@ -483,5 +490,70 @@ public class MediaControllerRoutingTest {
         assertEquals(HttpStatus.OK, controller.downloadFile(NORMAL_URL, "photo.jpg").getStatusCode());
         verify(defaultS3Service).generateMediaDownloadUrl(NORMAL_URL);
         verify(defaultS3Service).getObjectContentFromUrl(NORMAL_URL);
+    }
+
+    @Test
+    public void signedOutMediaLinkReturnsToSignInWithTheFileAddressIntact() throws Exception {
+        UserContextHolder.clear();
+        String fileWithSpacePlusAndAmpersand = "https://s3.ap-south-1.amazonaws.com/bucket/org/a b+c&d.png";
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("url", fileWithSpacePlusAndAmpersand);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        controller.downloadFile(fileWithSpacePlusAndAmpersand, request, response);
+
+        assertEquals(302, response.getStatus());
+        String location = response.getHeader("Location");
+        assertTrue(location.startsWith("/?redirect_url="));
+        String redirectUrl = UriComponentsBuilder.fromUriString(location).build().getQueryParams().getFirst("redirect_url");
+        UriComponents mediaLink = UriComponentsBuilder.fromUriString(URLDecoder.decode(redirectUrl, "UTF-8")).build();
+        assertEquals("/web/media", mediaLink.getPath());
+        List<String> urlValues = mediaLink.getQueryParams().get("url");
+        assertEquals(1, urlValues.size());
+        assertEquals(Set.of("url"), mediaLink.getQueryParams().keySet());
+        assertEquals(fileWithSpacePlusAndAmpersand, URLDecoder.decode(urlValues.get(0), "UTF-8"));
+        verify(defaultS3Service, never()).generateMediaDownloadUrl(anyString());
+    }
+
+    @Test
+    public void signedInMediaLinkOpensTheSignedFile() throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        controller.downloadFile(NORMAL_URL, new MockHttpServletRequest(), response);
+
+        assertEquals(302, response.getStatus());
+        assertEquals("https://s3/default", response.getHeader("Location"));
+    }
+
+    @Test
+    public void mediaLinkTheUserMayNotOpenGoesToTheInvalidLinkPage() throws Exception {
+        when(defaultS3Service.generateMediaDownloadUrl(NORMAL_URL)).thenThrow(new AccessDeniedException("not your organisation"));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        controller.downloadFile(NORMAL_URL, new MockHttpServletRequest(), response);
+
+        assertEquals(302, response.getStatus());
+        assertEquals("/#/invalid-media-link", response.getHeader("Location"));
+    }
+
+    @Test
+    public void addressThatIsNotStorageGoesToTheInvalidLinkPage() throws Exception {
+        String notStorage = "https://evil.example/phish";
+        when(defaultS3Service.generateMediaDownloadUrl(notStorage)).thenThrow(new IllegalArgumentException("Invalid S3 URI"));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        controller.downloadFile(notStorage, new MockHttpServletRequest(), response);
+
+        assertEquals(302, response.getStatus());
+        assertEquals("/#/invalid-media-link", response.getHeader("Location"));
+    }
+
+    @Test
+    public void storageFailureOnAValidLinkIsAServerErrorNotAnInvalidLink() throws Exception {
+        when(defaultS3Service.generateMediaDownloadUrl(NORMAL_URL)).thenThrow(new AmazonS3Exception("Slow Down"));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThrows(AmazonS3Exception.class, () -> controller.downloadFile(NORMAL_URL, new MockHttpServletRequest(), response));
+        assertEquals(null, response.getHeader("Location"));
     }
 }
