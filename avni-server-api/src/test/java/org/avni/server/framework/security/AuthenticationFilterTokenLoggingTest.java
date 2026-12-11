@@ -84,15 +84,28 @@ public class AuthenticationFilterTokenLoggingTest {
 
     @Test
     public void theAccessLogPatternLeavesOutTheQueryString() throws Exception {
+        Properties properties = mainProperties();
+        String pattern = properties.getProperty("server.tomcat.accesslog.pattern");
+
+        assertThat("server.tomcat.accesslog.pattern must be set in application.properties; Tomcat's default writes the full request line", pattern, is(notNullValue()));
+        assertThat(pattern, not(anyOf(containsString("%r"), containsString("%q"), equalToIgnoringCase("common"), equalToIgnoringCase("combined"))));
+        assertThat(pattern, containsString("%U"));
+    }
+
+    @Test
+    public void tomcatDoesNotLogTheRequestTargetOfAMalformedRequest() throws Exception {
+        String level = mainProperties().getProperty("logging.level.org.apache.coyote.http11.Http11Processor");
+
+        assertThat("Http11Processor logs a rejected request's full target, token included, at INFO", level, is(notNullValue()));
+        assertThat(level.trim().toUpperCase(), is(oneOf("WARN", "ERROR", "OFF")));
+    }
+
+    private Properties mainProperties() throws Exception {
         Path mainProperties = Paths.get(System.getProperty("user.dir"), "src", "main", "resources", "application.properties");
         Properties properties = new Properties();
         try (InputStream in = new FileInputStream(mainProperties.toFile())) {
             properties.load(in);
         }
-        String pattern = properties.getProperty("server.tomcat.accesslog.pattern");
-
-        assertThat("server.tomcat.accesslog.pattern must be set in " + mainProperties + "; Tomcat's default writes the full request line", pattern, is(notNullValue()));
-        assertThat(pattern, not(anyOf(containsString("%r"), containsString("%q"), equalToIgnoringCase("common"), equalToIgnoringCase("combined"))));
-        assertThat(pattern, containsString("%U"));
+        return properties;
     }
 }
