@@ -11,6 +11,7 @@ import org.avni.server.application.FormElementType;
 import org.avni.server.application.KeyType;
 import org.avni.server.application.Subject;
 import org.avni.server.common.Messageable;
+import org.avni.server.common.SubjectIdentitySaved;
 import org.avni.server.dao.*;
 import org.avni.server.dao.individualRelationship.IndividualRelationshipRepository;
 import org.avni.server.dao.program.SubjectProgramEligibilityRepository;
@@ -346,6 +347,7 @@ public class IndividualService implements ScopeAwareService<Individual> {
     }
 
     @Messageable(EntityType.Subject)
+    @SubjectIdentitySaved
     public Individual voidSubject(Individual individual) {
         individual.setVoided(true);
         return individualRepository.saveEntity(individual);
@@ -377,6 +379,7 @@ public class IndividualService implements ScopeAwareService<Individual> {
     }
 
     @Messageable(EntityType.Subject)
+    @SubjectIdentitySaved
     public Individual save(Individual individual) {
         individual.addConceptSyncAttributeValues(individual.getSubjectType(), individual.getObservations());
         return individualRepository.saveEntity(individual);

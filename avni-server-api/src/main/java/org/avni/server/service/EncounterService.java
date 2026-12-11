@@ -4,6 +4,7 @@ import com.bugsnag.Bugsnag;
 import org.avni.messaging.domain.EntityType;
 import org.avni.server.application.FormMapping;
 import org.avni.server.application.FormType;
+import org.avni.server.common.HealthRecordSaved;
 import org.avni.server.common.Messageable;
 import org.avni.server.dao.*;
 import org.avni.server.domain.*;
@@ -181,6 +182,7 @@ public class EncounterService implements ScopeAwareService<Encounter> {
     }
 
     @Messageable(EntityType.Encounter)
+    @HealthRecordSaved
     public Encounter save(Encounter encounter) {
         Individual individual = encounter.getIndividual();
         encounter.addConceptSyncAttributeValues(individual.getSubjectType(), individual.getObservations());
@@ -213,6 +215,8 @@ public class EncounterService implements ScopeAwareService<Encounter> {
         return formMappingService.findBy(encounter.getIndividual().getSubjectType(), null, encounter.getEncounterType(), formType);
     }
 
+    // Its call to save bypasses the proxy, so this entry point carries the hook itself.
+    @HealthRecordSaved
     public Encounter patchEncounter(Encounter encounter, Map<String, Object> request) throws ValidationException, IOException {
         if (request.containsKey(ENCOUNTER_TYPE)) {
             String encounterTypeName = (String) request.get(ENCOUNTER_TYPE);
