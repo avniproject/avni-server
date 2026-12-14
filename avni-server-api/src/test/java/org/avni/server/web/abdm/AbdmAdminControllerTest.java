@@ -31,7 +31,7 @@ import static org.mockito.Mockito.*;
 public class AbdmAdminControllerTest {
     private static final Set<String> SHAPE = Set.of("abhaEnabled", "recordSharingEnabled", "recordSharingOn", "hiuOn", "environment",
             "hipIds", "hiuId", "sharingClientConfigured", "webhookUrl", "session", "jobs", "queue", "failedShares", "unansweredShares",
-            "privileges");
+            "privileges", "jobsEnabled");
     private static final List<PrivilegeType> STATUS_PRIVILEGES = List.of(PrivilegeType.EditOrganisationConfiguration,
             PrivilegeType.ShareAbdmRecords, PrivilegeType.ViewAbdmRecords);
 
@@ -43,6 +43,7 @@ public class AbdmAdminControllerTest {
     private final AbdmJobRuns jobRuns = mock(AbdmJobRuns.class);
     private final AbdmOrgContext orgContext = mock(AbdmOrgContext.class);
     private final AbdmHipStore hipStore = mock(AbdmHipStore.class);
+    private final org.avni.server.service.abdm.AbdmScheduler scheduler = mock(org.avni.server.service.abdm.AbdmScheduler.class);
     private AbdmAdminController controller;
 
     @Before
@@ -53,7 +54,17 @@ public class AbdmAdminControllerTest {
     private AbdmAdminController controller(String publicBaseUrl) {
         return new AbdmAdminController(accessControlService, new AbdmConfig(publicBaseUrl, 30), ekaClient,
                 organisationConfigService, access, settings, jobRuns, orgContext, hipStore,
-                new org.avni.server.service.abha.EkaEnvironments("sandbox,production"));
+                new org.avni.server.service.abha.EkaEnvironments("sandbox,production"), scheduler);
+    }
+
+    // Whether the server runs ABDM's background jobs at all (abdm.jobs.enabled), so the page can say why nothing ever runs.
+    @Test
+    public void statusSaysWhetherTheBackgroundJobsAreEnabledOnThisServer() {
+        when(scheduler.enabled()).thenReturn(false);
+        assertEquals(false, controller.status().get("jobsEnabled"));
+
+        when(scheduler.enabled()).thenReturn(true);
+        assertEquals(true, controller.status().get("jobsEnabled"));
     }
 
     // F10: the page shows its HIP tab to a user who may share, and its HIU tab to one who may view.
@@ -176,7 +187,7 @@ public class AbdmAdminControllerTest {
                 .with(EkaSystemConfig.ENCRYPTED_WEBHOOK_SIGNING_KEY, "encrypted-key-1"))));
         AbdmAdminController productionOnly = new AbdmAdminController(mock(AccessControlService.class), new AbdmConfig("https://avni.example.org/", 30),
                 ekaClient, organisationConfigService, access, settings, jobRuns, orgContext, hipStore,
-                new org.avni.server.service.abha.EkaEnvironments("production"));
+                new org.avni.server.service.abha.EkaEnvironments("production"), scheduler);
 
         Map<String, Object> session = (Map<String, Object>) productionOnly.status().get("session");
 

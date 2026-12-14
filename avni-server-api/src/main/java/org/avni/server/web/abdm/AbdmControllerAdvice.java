@@ -1,6 +1,7 @@
 package org.avni.server.web.abdm;
 
 import org.avni.server.service.abdm.eka.EkaCallException;
+import org.avni.server.service.abdm.hip.AbdmRequestException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
@@ -29,6 +30,11 @@ public class AbdmControllerAdvice {
         body.put("abdmCode", e.getAbdmCode());
         body.put("message", e.getMessage());
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(body);
+    }
+
+    @ExceptionHandler(AbdmRequestException.class)
+    public ResponseEntity<Map<String, String>> refused(AbdmRequestException e) {
+        return ResponseEntity.status(e.getStatus()).body(Map.of("message", e.getMessage()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

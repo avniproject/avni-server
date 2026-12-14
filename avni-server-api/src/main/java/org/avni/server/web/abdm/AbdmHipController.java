@@ -4,11 +4,8 @@ import org.avni.server.domain.accessControl.PrivilegeType;
 import org.avni.server.service.abdm.AbdmAccess;
 import org.avni.server.service.abdm.eka.EkaHipService;
 import org.avni.server.service.abdm.hip.AbdmHipLinkingService;
-import org.avni.server.service.abdm.hip.AbdmRequestException;
 import org.avni.server.service.accessControl.AccessControlService;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -68,10 +65,5 @@ public class AbdmHipController {
         accessControlService.checkPrivilege(PrivilegeType.ShareAbdmRecords);
         access.requireRecordSharingOn();
         return Map.of("requeued", linkingService.requeueGivenUp());
-    }
-
-    @ExceptionHandler(AbdmRequestException.class)
-    public ResponseEntity<Map<String, String>> refused(AbdmRequestException e) {
-        return ResponseEntity.status(e.getStatus()).body(Map.of("message", e.getMessage()));
     }
 }

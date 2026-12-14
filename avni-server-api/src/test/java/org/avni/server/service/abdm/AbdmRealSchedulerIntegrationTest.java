@@ -51,7 +51,7 @@ public class AbdmRealSchedulerIntegrationTest extends AbstractControllerIntegrat
     public void startAScheduler() {
         jdbc = (JdbcTemplate) namedJdbc.getJdbcOperations();
         jdbc.update("delete from abdm_inbound_event");
-        scheduler = new AbdmScheduler();
+        scheduler = new AbdmScheduler(true);
     }
 
     @After

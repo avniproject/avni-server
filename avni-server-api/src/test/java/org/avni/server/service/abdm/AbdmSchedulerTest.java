@@ -14,7 +14,7 @@ import static org.junit.Assert.assertTrue;
 // ABDM's jobs and webhook worker run on ABDM's own threads, never on Spring's one scheduler thread that every other job
 // shares.
 public class AbdmSchedulerTest {
-    private final AbdmScheduler scheduler = new AbdmScheduler();
+    private final AbdmScheduler scheduler = new AbdmScheduler(true);
 
     @After
     public void shutdown() {
@@ -100,6 +100,32 @@ public class AbdmSchedulerTest {
         assertFalse(seenBefore.get());
         assertTrue(seenAfter.get());
         assertTrue(scheduler.toldToStop());
+    }
+
+    // The server-wide switch (abdm.jobs.enabled): off, nothing is scheduled and nothing is run, and no thread starts.
+    @Test
+    public void withTheJobsSwitchedOffNothingIsScheduledOrRun() throws InterruptedException {
+        AbdmScheduler off = new AbdmScheduler(false);
+        CountDownLatch ran = new CountDownLatch(1);
+
+        off.schedule("* * * * * *", ran::countDown);
+        off.execute(ran::countDown);
+
+        assertFalse(off.enabled());
+        assertEquals(0, off.scheduledCount());
+        assertFalse(ran.await(1500, TimeUnit.MILLISECONDS));
+        off.shutdown();
+        assertTrue(off.toldToStop());
+    }
+
+    @Test
+    public void withTheJobsSwitchedOnTasksAreScheduledAsBefore() {
+        assertTrue(scheduler.enabled());
+
+        scheduler.schedule("0 0 0 1 1 *", () -> {
+        });
+
+        assertEquals(1, scheduler.scheduledCount());
     }
 
     @Test

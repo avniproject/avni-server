@@ -89,6 +89,31 @@ public class EkaEventWorkerTest {
                 hipProvider, hiuProvider, discoveryProvider, clock);
     }
 
+    // The server-wide switch (abdm.jobs.enabled) off: a stored event starts no work, so nothing is handed to the scheduler.
+    @Test
+    public void wakeStartsNothingWhileTheJobsAreSwitchedOff() {
+        AbdmScheduler off = mock(AbdmScheduler.class);
+        when(off.enabled()).thenReturn(false);
+        EkaEventWorker switchedOff = new EkaEventWorker(inbox, new EkaEventGate(access, hiuStore), orgContext, messageLog, off, bugsnag,
+                mock(ObjectProvider.class), hiuProvider, mock(ObjectProvider.class), clock);
+
+        switchedOff.wake();
+
+        verify(off, never()).execute(any());
+    }
+
+    @Test
+    public void wakeHandsADrainToTheSchedulerWhileTheJobsAreSwitchedOn() {
+        AbdmScheduler on = mock(AbdmScheduler.class);
+        when(on.enabled()).thenReturn(true);
+        EkaEventWorker switchedOn = new EkaEventWorker(inbox, new EkaEventGate(access, hiuStore), orgContext, messageLog, on, bugsnag,
+                mock(ObjectProvider.class), hiuProvider, mock(ObjectProvider.class), clock);
+
+        switchedOn.wake();
+
+        verify(on).execute(any());
+    }
+
     @Test
     public void aStoredLinkEventIsHandedToTheHipAsItsOrganisation_loggedOnce_andMarkedDone() {
         AbdmInbox.Event link = stored("link-care-context.json", "abha.link_care_context", 1);

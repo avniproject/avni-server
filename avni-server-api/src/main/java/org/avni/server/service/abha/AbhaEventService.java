@@ -84,16 +84,14 @@ public class AbhaEventService {
     private final AbhaEventRepository abhaEventRepository;
     private final AbhaRemovedEventWriter abhaRemovedEventWriter;
     private final IndividualRepository individualRepository;
-    private final EkaAbhaPairing ekaAbhaPairing;
 
     @Autowired
     public AbhaEventService(AbhaService abhaService, AbhaEventRepository abhaEventRepository, AbhaRemovedEventWriter abhaRemovedEventWriter,
-                            IndividualRepository individualRepository, EkaAbhaPairing ekaAbhaPairing) {
+                            IndividualRepository individualRepository) {
         this.abhaService = abhaService;
         this.abhaEventRepository = abhaEventRepository;
         this.abhaRemovedEventWriter = abhaRemovedEventWriter;
         this.individualRepository = individualRepository;
-        this.ekaAbhaPairing = ekaAbhaPairing;
     }
 
     // True when stored now, false when this uuid was already stored.
@@ -125,10 +123,6 @@ public class AbhaEventService {
         event.setEkaTxnId(request.getEkaTxnId());
         event.setConsentGivenAt(instantOf(request.getConsentGivenAt(), "consentGivenAt", null));
         event.setOccurredAt(instantOf(request.getOccurredAt(), "occurredAt", Instant.now()));
-        if (StringUtils.hasText(event.getEkaOid()) && ekaAbhaPairing.check(event) == EkaAbhaPairing.Verdict.REFUTED) {
-            logger.warn("ABHA event {} refused: Eka does not hold its Eka ID under its ABHA", event.getUuid());
-            throw new AbhaEventInvalidException("ekaOid is not the ABHA's at Eka");
-        }
         abhaEventRepository.save(event);
         logger.info("ABHA event {} recorded, action {}", event.getUuid(), event.getAction());
         return true;

@@ -10,9 +10,7 @@ import org.avni.server.service.abdm.hip.AbdmRequestException;
 import org.avni.server.service.abdm.hiu.AbdmHiuConsentService;
 import org.avni.server.service.abdm.hiu.AbdmHiuDataService;
 import org.avni.server.service.accessControl.AccessControlService;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -71,11 +69,6 @@ public class AbdmHiuController {
         accessControlService.checkPrivilege(PrivilegeType.ViewAbdmRecords);
         access.requireHiuOn();
         return dataService.records(uuid);
-    }
-
-    @ExceptionHandler(AbdmRequestException.class)
-    public ResponseEntity<Map<String, String>> refused(AbdmRequestException e) {
-        return ResponseEntity.status(e.getStatus()).body(Map.of("message", e.getMessage()));
     }
 
     private static LocalDate date(JsonNode body, String field) {

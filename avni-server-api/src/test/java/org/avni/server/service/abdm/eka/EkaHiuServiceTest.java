@@ -756,7 +756,6 @@ public class EkaHiuServiceTest {
     @Test
     public void aLaterLookupOfAnotherAbhaIsNeverUsedForAConsentRequest() {
         AbhaEvent other = abhaEvent("linked", "oid-someone-else", "someone.else@sbx");
-        when(abhaEvents.findFirstBySubjectUuidOrderByCreatedDateTimeDescIdDesc("subject-1")).thenReturn(Optional.of(other));
         when(abhaEvents.findBySubjectUuidOrderByCreatedDateTimeDescIdDesc("subject-1")).thenReturn(List.of(other, abhaEvent("created", "oid-1", "shyam@sbx")));
 
         service.requestConsent("shyam", null, null, null, null, REQUESTER, REGISTRATION);

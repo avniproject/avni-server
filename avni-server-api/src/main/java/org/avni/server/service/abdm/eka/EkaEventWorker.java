@@ -96,6 +96,8 @@ public class EkaEventWorker {
 
     // An event was stored: drain on an ABDM thread now rather than at the next poll. A wake already pending covers this one.
     public void wake() {
+        // With ABDM's jobs off on this server the event stays in the inbox for the server that runs them.
+        if (!scheduler.enabled()) return;
         if (!woken.compareAndSet(false, true)) return;
         scheduler.execute(() -> {
             woken.set(false);

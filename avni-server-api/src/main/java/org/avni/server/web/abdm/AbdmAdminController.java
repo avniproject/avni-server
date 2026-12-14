@@ -8,6 +8,7 @@ import org.avni.server.service.abdm.AbdmAccess;
 import org.avni.server.service.abdm.AbdmConfig;
 import org.avni.server.service.abdm.AbdmJobRuns;
 import org.avni.server.service.abdm.AbdmOrgContext;
+import org.avni.server.service.abdm.AbdmScheduler;
 import org.avni.server.service.abdm.AbdmSettings;
 import org.avni.server.service.abdm.eka.EkaAbdmClient;
 import org.avni.server.service.abdm.hip.AbdmHipStore;
@@ -40,11 +41,13 @@ public class AbdmAdminController {
     private final AbdmOrgContext orgContext;
     private final AbdmHipStore hipStore;
     private final EkaEnvironments ekaEnvironments;
+    private final AbdmScheduler scheduler;
 
     @Autowired
     public AbdmAdminController(AccessControlService accessControlService, AbdmConfig cfg, EkaAbdmClient ekaClient,
                                OrganisationConfigService organisationConfigService, AbdmAccess access, AbdmSettings settings,
-                               AbdmJobRuns jobRuns, AbdmOrgContext orgContext, AbdmHipStore hipStore, EkaEnvironments ekaEnvironments) {
+                               AbdmJobRuns jobRuns, AbdmOrgContext orgContext, AbdmHipStore hipStore, EkaEnvironments ekaEnvironments,
+                               AbdmScheduler scheduler) {
         this.accessControlService = accessControlService;
         this.cfg = cfg;
         this.ekaClient = ekaClient;
@@ -55,6 +58,7 @@ public class AbdmAdminController {
         this.orgContext = orgContext;
         this.hipStore = hipStore;
         this.ekaEnvironments = ekaEnvironments;
+        this.scheduler = scheduler;
     }
 
     @GetMapping("/web/abdm/status")
@@ -83,6 +87,8 @@ public class AbdmAdminController {
         status.put("failedShares", organisationId == null ? 0L : hipStore.failedSharesSince(since));
         status.put("unansweredShares", organisationId == null ? 0L : hipStore.unansweredSharesSince(since));
         status.put("privileges", privileges());
+        // Whether this server runs ABDM's background jobs at all (abdm.jobs.enabled); off, the jobs above never run here.
+        status.put("jobsEnabled", scheduler.enabled());
         return status;
     }
 

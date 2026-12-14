@@ -12,8 +12,6 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.Date;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.Assert.*;
@@ -69,36 +67,6 @@ public class AbhaEventRepositoryIntegrationTest extends AbstractControllerIntegr
                 "select count(*) from pg_indexes where tablename = 'abha_event' and indexdef like '%occurred_at%'", Integer.class));
         assertEquals(Boolean.TRUE, jdbcTemplate.queryForObject(
                 "select relrowsecurity from pg_class where oid = 'public.abha_event'::regclass", Boolean.class));
-    }
-
-    // The server stamps the receipt time when it saves, so the record saved last is the latest, whatever the phone's time.
-    @Test
-    public void latestEventReceivedForASubject() {
-        abhaEventRepository.saveAndFlush(event("subject-1", "created", "oid-old", NOW.plusSeconds(3600)));
-        abhaEventRepository.saveAndFlush(event("subject-1", "linked", "oid-new", NOW));
-        abhaEventRepository.saveAndFlush(event("subject-2", "created", "oid-other", NOW.plusSeconds(600)));
-
-        Optional<AbhaEvent> latest = abhaEventRepository.findFirstBySubjectUuidOrderByCreatedDateTimeDescIdDesc("subject-1");
-
-        assertEquals("oid-new", latest.orElseThrow().getEkaOid());
-        assertFalse(abhaEventRepository.findFirstBySubjectUuidOrderByCreatedDateTimeDescIdDesc("subject-3").isPresent());
-    }
-
-    @Test
-    public void thisUsersLatestRecordReceivedSince() {
-        Long me = UserContextHolder.getUserContext().getUser().getId();
-        abhaEventRepository.saveAndFlush(event("subject-1", "created", "oid-old", NOW));
-        abhaEventRepository.saveAndFlush(event("subject-1", "linked", "oid-new", NOW.minusSeconds(7200)));
-        Date halfAnHourAgo = new Date(System.currentTimeMillis() - 1_800_000);
-
-        assertEquals("received last, whatever the phone's time", "oid-new", ownLatestSince("subject-1", me, halfAnHourAgo).orElseThrow().getEkaOid());
-        assertFalse("not since a moment from now", ownLatestSince("subject-1", me, new Date(System.currentTimeMillis() + 60_000)).isPresent());
-        assertFalse("another subject", ownLatestSince("subject-2", me, halfAnHourAgo).isPresent());
-        assertFalse("another user", ownLatestSince("subject-1", me + 1000, halfAnHourAgo).isPresent());
-    }
-
-    private Optional<AbhaEvent> ownLatestSince(String subjectUuid, Long userId, Date after) {
-        return abhaEventRepository.findFirstBySubjectUuidAndUserIdAndCreatedDateTimeAfterOrderByCreatedDateTimeDescIdDesc(subjectUuid, userId, after);
     }
 
     private AbhaEvent event(String subjectUuid, String action, String ekaOid, Instant occurredAt) {

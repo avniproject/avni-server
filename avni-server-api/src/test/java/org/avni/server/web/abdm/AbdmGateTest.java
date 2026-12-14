@@ -66,7 +66,7 @@ public class AbdmGateTest {
         AbdmAccess access = new AbdmAccess(organisationConfigService, configRepository, new org.avni.server.service.abha.EkaEnvironments("sandbox,production"));
         hipController = new AbdmHipController(linking, ekaHip, accessControlService, access);
         hiuController = new AbdmHiuController(ekaHiu, consents, data, accessControlService, access);
-        mvc = MockMvcBuilders.standaloneSetup(hipController, hiuController).build();
+        mvc = MockMvcBuilders.standaloneSetup(hipController, hiuController).setControllerAdvice(new AbdmControllerAdvice()).build();
         when(linking.patientsWithAbha()).thenReturn(List.of());
         when(linking.careContexts(anyString())).thenReturn(List.of());
         when(ekaHip.linkCareContexts(anyString())).thenReturn(List.of());

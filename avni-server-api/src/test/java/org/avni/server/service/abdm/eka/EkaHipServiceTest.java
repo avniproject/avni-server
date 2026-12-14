@@ -169,7 +169,6 @@ public class EkaHipServiceTest {
     @Test
     public void aLaterLookupOfAnotherAbhaLeftUnsavedIsNeverLinkedTo() {
         AbhaEvent other = abhaEvent("linked", "oid-someone-else", "someone.else@sbx", "91000000004533");
-        when(abhaEventRepository.findFirstBySubjectUuidOrderByCreatedDateTimeDescIdDesc("subject-1")).thenReturn(Optional.of(other));
         when(abhaEventRepository.findBySubjectUuidOrderByCreatedDateTimeDescIdDesc("subject-1"))
                 .thenReturn(List.of(other, abhaEvent("linked", OID, "asha.devi@sbx", "12345678568912")));
 
@@ -184,7 +183,6 @@ public class EkaHipServiceTest {
     @Test
     public void onlyALookupOfAnotherAbhaMeansNoEkaId() {
         AbhaEvent other = abhaEvent("linked", "oid-someone-else", "someone.else@sbx", "91000000004533");
-        when(abhaEventRepository.findFirstBySubjectUuidOrderByCreatedDateTimeDescIdDesc("subject-1")).thenReturn(Optional.of(other));
         when(abhaEventRepository.findBySubjectUuidOrderByCreatedDateTimeDescIdDesc("subject-1")).thenReturn(List.of(other));
 
         assertThrows(AbdmRequestException.class, () -> service.linkCareContexts("subject-1"));

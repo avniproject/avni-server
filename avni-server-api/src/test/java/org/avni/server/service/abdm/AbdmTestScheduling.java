@@ -17,6 +17,10 @@ public class AbdmTestScheduling {
     public static class ManualScheduler extends AbdmScheduler {
         private final AtomicInteger executeRequests = new AtomicInteger();
 
+        public ManualScheduler() {
+            super(true);
+        }
+
         @Override
         public void schedule(String cron, Runnable task) {
         }

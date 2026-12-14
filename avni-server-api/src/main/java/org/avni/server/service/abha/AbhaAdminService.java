@@ -189,9 +189,8 @@ public class AbhaAdminService {
                 .getSingleResult();
     }
 
-    // Optional until the check-in story needs it, and kept when a later save leaves it out; when given, it must be a
-    // user of this organisation and no account administrator (UserService.isAdmin), whose work with no organisation
-    // named would read every organisation's rows.
+    // Kept when a later save leaves it out; when given, it must be a user of this organisation and no account
+    // administrator (UserService.isAdmin), whose work with no organisation named would read every organisation's rows.
     private String userOfOrganisation(String username, Long organisationId) {
         User user = userRepository.findByUsernameIgnoreCaseAndIsVoidedFalse(username.trim());
         if (user == null || !organisationId.equals(user.getOrganisationId())) {
