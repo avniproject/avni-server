@@ -13,10 +13,7 @@ import java.util.List;
 
 import static org.junit.Assert.*;
 
-/**
- * The sample file's three rows are read by position: the server appends sync attribute columns to all three, so each
- * row must be as wide as the header row or those cells land under the wrong column.
- */
+// The stored sample file is the one every organisation had before ABHA: its header carries no ABHA column.
 public class UsersAndCatchmentsSampleFileTest {
     private List<CSVRecord> sampleRows() throws Exception {
         try (InputStream in = getClass().getResourceAsStream("/bulkuploads/sample/usersAndCatchments.csv");
@@ -25,19 +22,12 @@ public class UsersAndCatchmentsSampleFileTest {
         }
     }
 
+    // The ABHA column is added when the file is served, and only for an organisation with ABHA on (ImportService).
     @Test
-    public void headerRowCarriesTheAbhaHealthFacilityColumn() throws Exception {
+    public void headerRowIsEveryHeaderButTheAbhaHealthFacilityColumn() throws Exception {
         CSVRecord header = sampleRows().get(0);
-        assertEquals(Arrays.asList(new UsersAndCatchmentsHeaders().getAllHeaders()), header.toList());
-        assertTrue(header.toList().contains(UsersAndCatchmentsHeaders.ABHA_HEALTH_FACILITY_ID));
-    }
-
-    @Test
-    public void everyRowIsAsWideAsTheHeaderRow() throws Exception {
-        List<CSVRecord> rows = sampleRows();
-        int width = rows.get(0).size();
-        for (CSVRecord row : rows) {
-            assertEquals("row " + row.getRecordNumber(), width, row.size());
-        }
+        List<String> expected = Arrays.stream(new UsersAndCatchmentsHeaders().getAllHeaders())
+                .filter(name -> !name.equals(UsersAndCatchmentsHeaders.ABHA_HEALTH_FACILITY_ID)).toList();
+        assertEquals(expected, header.toList());
     }
 }

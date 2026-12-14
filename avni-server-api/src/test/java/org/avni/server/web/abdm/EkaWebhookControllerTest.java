@@ -131,6 +131,20 @@ public class EkaWebhookControllerTest {
         return AbdmJson.write(event);
     }
 
+    // The address needs no login, so a body over the limit is refused before it is checked or stored.
+    @Test
+    public void aBodyOverTheLimitIsRefusedAndNothingIsStored() throws Exception {
+        String body = "x".repeat(EkaWebhookController.MAX_BODY_BYTES + 1);
+        send(body, signature(NOW, body)).andExpect(status().isPayloadTooLarge());
+        verifyNoInteractions(inbox, worker);
+    }
+
+    @Test
+    public void aBodyOverTheLimitToAnAddressNoOrganisationHasIsRefusedAsAnyOther() throws Exception {
+        send("no-such-webhook", "x".repeat(EkaWebhookController.MAX_BODY_BYTES + 1), null).andExpect(status().isNotFound());
+        verifyNoInteractions(inbox, worker);
+    }
+
     @Test
     public void aSignedEventIsStoredForItsOrganisationAsReceived_thenAccepted_thenTheWorkerIsWoken() throws Exception {
         String body = event("link-care-context.json");

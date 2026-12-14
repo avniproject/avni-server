@@ -9,6 +9,7 @@ import org.avni.server.domain.accessControl.PrivilegeType;
 import org.avni.server.framework.security.UserContextHolder;
 import org.avni.server.importer.batch.sync.attributes.SyncAttributesJobListener;
 import org.avni.server.service.OrganisationConfigService;
+import org.avni.server.service.abdm.AbdmSwitchGuard;
 import org.avni.server.service.accessControl.AccessControlService;
 import org.avni.server.web.request.OrganisationConfigRequest;
 import org.avni.server.web.response.OrganisationConfigResponse;
@@ -41,11 +42,13 @@ public class OrganisationConfigController implements RestControllerResourceProce
     private final OrganisationConfigService organisationConfigService;
     private final OrganisationConfigRepository organisationConfigRepository;
     private final AccessControlService accessControlService;
+    private final AbdmSwitchGuard abdmSwitchGuard;
     private static final Logger logger = LoggerFactory.getLogger(OrganisationConfigController.class);
 
 
     @Autowired
-    public OrganisationConfigController(OrganisationConfigService organisationConfigService, OrganisationConfigRepository organisationConfigRepository, AccessControlService accessControlService) {
+    public OrganisationConfigController(OrganisationConfigService organisationConfigService, OrganisationConfigRepository organisationConfigRepository, AccessControlService accessControlService, AbdmSwitchGuard abdmSwitchGuard) {
+        this.abdmSwitchGuard = abdmSwitchGuard;
         this.organisationConfigService = organisationConfigService;
         this.organisationConfigRepository = organisationConfigRepository;
         this.accessControlService = accessControlService;
@@ -56,6 +59,8 @@ public class OrganisationConfigController implements RestControllerResourceProce
     public ResponseEntity save(@RequestBody OrganisationConfigRequest request) {
         accessControlService.checkPrivilege(PrivilegeType.EditOrganisationConfiguration);
         Organisation organisation = UserContextHolder.getUserContext().getOrganisation();
+        OrganisationConfig stored = organisationConfigService.getOrganisationConfig(organisation);
+        abdmSwitchGuard.dropSwitchOnWhereUnavailable(request.getSettings(), stored == null ? null : stored.getSettings(), organisation.getId());
         OrganisationConfig organisationConfig = organisationConfigService.saveOrganisationConfig(request, organisation);
         return new ResponseEntity<>(organisationConfig, HttpStatus.CREATED);
     }
@@ -70,6 +75,7 @@ public class OrganisationConfigController implements RestControllerResourceProce
             return save(request);
         } else {
             try {
+                abdmSwitchGuard.dropSwitchOnWhereUnavailable(request.getSettings(), organisationConfig.getSettings(), organisation.getId());
                 organisationConfigService.updateOrganisationConfig(request, organisationConfig);
                 return new ResponseEntity<>(organisationConfig, HttpStatus.OK);
             } catch(Exception e) {

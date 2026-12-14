@@ -2,6 +2,7 @@ package org.avni.server.web.abdm;
 
 import com.bugsnag.Bugsnag;
 import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.servlet.http.HttpServletRequest;
 import org.avni.server.dao.externalSystem.ExternalSystemConfigRepository;
 import org.avni.server.domain.extenalSystem.EkaSystemConfig;
 import org.avni.server.service.abdm.AbdmInbox;
@@ -20,10 +21,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -51,6 +52,7 @@ public class EkaWebhookController {
     private static final String SOURCE = "eka";
     private static final int MAX_EVENT_ID = 100;
     private static final int MAX_TEXT = 255;
+    static final int MAX_BODY_BYTES = 1024 * 1024;
     // Eka's own signature outside the time allowed this often points at a clock, this server's or Eka's, not a replay.
     static final int STALE_REPEATS = 3;
     // An organisation's same alarm at most once in this time: Eka delivers again and again while the fault lasts.
@@ -77,15 +79,21 @@ public class EkaWebhookController {
     }
 
     @PostMapping(AbdmPaths.IN_EKA_WEBHOOK + "/{webhookId}")
-    public ResponseEntity<Map<String, String>> receive(@PathVariable String webhookId, @RequestBody(required = false) byte[] body,
-                                                       @RequestHeader(value = EkaWebhookVerifier.HEADER, required = false) String signature) {
+    public ResponseEntity<Map<String, String>> receive(@PathVariable String webhookId, HttpServletRequest request,
+                                                       @RequestHeader(value = EkaWebhookVerifier.HEADER, required = false) String signature) throws IOException {
+        // The address is open to anyone, so nothing of the body is read until it names an organisation, and never more than MAX_BODY_BYTES.
         Optional<EkaSystemConfig> settings = configRepository.findEkaSystemConfigByWebhookId(webhookId);
         if (settings.isEmpty()) {
             logger.warn("Eka webhook refused: no organisation has this webhook address");
             return answer(HttpStatus.NOT_FOUND, "rejected", null);
         }
         long organisationId = settings.get().getOrganisationId();
-        String rawBody = body == null ? "" : new String(body, StandardCharsets.UTF_8);
+        byte[] body = request.getContentLengthLong() > MAX_BODY_BYTES ? null : request.getInputStream().readNBytes(MAX_BODY_BYTES + 1);
+        if (body == null || body.length > MAX_BODY_BYTES) {
+            logger.warn("Eka webhook for organisation {} refused: the body is over {} bytes", organisationId, MAX_BODY_BYTES);
+            return answer(HttpStatus.PAYLOAD_TOO_LARGE, "rejected", null);
+        }
+        String rawBody = new String(body, StandardCharsets.UTF_8);
         EkaWebhookVerifier.Result result = verifier.verify(settings.get(), signature, rawBody);
         if (result.kind() == EkaWebhookVerifier.Kind.KEY_UNUSABLE) {
             // An organisation that takes no event (ABDM off, holding nothing a withdrawal would end; an ABHA-only one keeps

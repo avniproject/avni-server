@@ -88,6 +88,24 @@ public class BundleGroupPrivilegeImportTest extends AbstractControllerIntegratio
         assertToldTheUploader(imported, UNKNOWN_PRIVILEGE_UUID, organisation.getGroup().getUuid());
     }
 
+    // With ABDM off the User Groups screen hides ABDM's privileges, so a bundle's grant of one is not stored unseen.
+    @Test
+    public void aGrantOfAnAbdmPrivilegeIsSkippedWhereAbdmIsOffAndTheRestImport() throws Exception {
+        TestDataSetupService.TestOrganisationData organisation = testDataSetupService.setupOrganisation("bundleprivabdm");
+        setUser(organisation.getUser());
+        List<Map<String, Object>> grants = List.of(
+                grant(organisation, "privilegeType", PrivilegeType.EditUserGroup.name()),
+                grant(organisation, "privilegeType", PrivilegeType.ViewAbdmRecords.name()),
+                grant(organisation, "privilegeType", PrivilegeType.EditOrganisationConfiguration.name()));
+
+        Imported imported = importGrants(organisation, grants);
+
+        assertBothKnownGrantsImported(organisation.getUser());
+        assertThrows(AvniAccessException.class, () -> accessControlService.checkPrivilege(organisation.getUser(), PrivilegeType.ViewAbdmRecords));
+        assertWarned(imported.logged, PrivilegeType.ViewAbdmRecords.name());
+        assertToldTheUploader(imported, PrivilegeType.ViewAbdmRecords.name(), organisation.getGroup().getUuid());
+    }
+
     // The type is the bundle's text: a line break in it cannot start a line of its own in the log.
     @Test
     public void aTypeWithALineBreakIsLoggedOnOneLine() throws Exception {

@@ -226,11 +226,13 @@ public class AbdmPrivilegeTest extends AbstractControllerIntegrationTest {
         for (PrivilegeType type : ABDM) accessControlService.checkPrivilege(organisation.getUser2(), type);
     }
 
-    // A grant goes out in the bundle's groupPrivilege.json by privilege type, and comes back in on import.
+    // A grant goes out in the bundle's groupPrivilege.json by privilege type, and comes back in on import where both
+    // switches are on. With them off it is skipped (BundleGroupPrivilegeImportTest).
     @Test
     public void aGrantTravelsInTheBundle() throws IOException {
         TestDataSetupService.TestOrganisationData organisation = testDataSetupService.setupOrganisation("abdmprivbundle");
         setUser(organisation.getUser());
+        switches(organisation, true, true);
         User user = organisation.getUser();
         grant(organisation.getGroup(), PrivilegeType.ShareAbdmRecords);
 

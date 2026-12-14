@@ -196,6 +196,8 @@ public class GroupPrivilegeService implements NonScopeAwareService {
         List<ChecklistDetail> checklistDetails = checklistDetailRepository.findAll();
         List<Group> groups = groupRepository.findAll();
 
+        boolean abdmSwitchedOn = organisationConfigService.isAbdmSwitchedOn();
+
         Arrays.stream(groupPrivilegeBundleContracts).forEach(groupPrivilegeBundleContract -> {
             try {
                 Group targetedGroup = getGroup(groupPrivilegeBundleContract, organisation, groups);
@@ -208,6 +210,14 @@ public class GroupPrivilegeService implements NonScopeAwareService {
                             oneLine(Objects.isNull(groupPrivilegeBundleContract.getPrivilegeType())
                                     ? groupPrivilegeBundleContract.getPrivilegeUUID() : groupPrivilegeBundleContract.getPrivilegeType().name()),
                             oneLine(groupPrivilegeBundleContract.getGroupUUID()));
+                    logger.warn("groupPrivilege.json: {}", skip);
+                    skipped.add(skip);
+                    return;
+                }
+                // With ABDM off the User Groups screen hides these, so a grant stored now could not be seen or taken back.
+                if (!abdmSwitchedOn && bundleContractPrivilege.getEntityType() == PrivilegeEntityType.Abdm) {
+                    String skip = String.format("Privilege %s needs ABDM, which is off for this organisation; its grant to group %s is skipped",
+                            bundleContractPrivilege.getType().name(), oneLine(groupPrivilegeBundleContract.getGroupUUID()));
                     logger.warn("groupPrivilege.json: {}", skip);
                     skipped.add(skip);
                     return;

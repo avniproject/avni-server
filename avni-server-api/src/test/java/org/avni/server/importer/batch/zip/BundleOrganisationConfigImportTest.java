@@ -4,6 +4,9 @@ import org.avni.server.application.OrganisationConfigSettingKey;
 import org.avni.server.common.AbstractControllerIntegrationTest;
 import org.avni.server.dao.GroupPrivilegeRepository;
 import org.avni.server.dao.OrganisationConfigRepository;
+import org.avni.server.dao.externalSystem.ExternalSystemConfigRepository;
+import org.avni.server.domain.extenalSystem.ExternalSystemConfig;
+import org.avni.server.domain.extenalSystem.SystemName;
 import org.avni.server.domain.JsonObject;
 import org.avni.server.domain.OrganisationConfig;
 import org.avni.server.domain.accessControl.GroupPrivilege;
@@ -51,6 +54,8 @@ public class BundleOrganisationConfigImportTest extends AbstractControllerIntegr
     private OrganisationConfigController organisationConfigController;
     @Autowired
     private OrganisationConfigService organisationConfigService;
+    @Autowired
+    private ExternalSystemConfigRepository externalSystemConfigRepository;
 
     @Test
     public void switchesOnInTheBundleStayAbsentWhereTheOrganisationHasNeither() throws Exception {
@@ -122,12 +127,19 @@ public class BundleOrganisationConfigImportTest extends AbstractControllerIntegr
         assertFalse(settingsOf(organisation).containsKey(ABHA));
     }
 
-    // The organisation's settings screen saves through POST and PUT /organisationConfig; both still switch ABDM on.
+    // The organisation's settings screen saves through POST and PUT /organisationConfig; both switch ABDM on once the
+    // organisation's Eka settings are saved.
     @Test
-    public void theSettingsScreenStillSwitchesThemOn() {
+    public void theSettingsScreenSwitchesThemOnWhereEkaSettingsAreSaved() {
         TestDataSetupService.TestOrganisationData organisation = organisationWith("settingsabdmon", new JsonObject());
         setUser(organisation.getUser());
         grant(organisation, PrivilegeType.EditOrganisationConfiguration);
+        ExternalSystemConfig eka = new ExternalSystemConfig();
+        eka.setSystemName(SystemName.Eka);
+        eka.assignUUIDIfRequired();
+        eka.setOrganisationId(organisation.getOrganisationId());
+        eka.setConfig(new JsonObject().with("environment", "sandbox"));
+        externalSystemConfigRepository.save(eka);
 
         organisationConfigController.save(request(new JsonObject().with(ABHA, true).with(SHARING, false)));
         organisationConfigRepository.flush();
@@ -138,6 +150,24 @@ public class BundleOrganisationConfigImportTest extends AbstractControllerIntegr
         organisationConfigRepository.flush();
         assertEquals(true, settingsOf(organisation).get(ABHA));
         assertEquals(true, settingsOf(organisation).get(SHARING));
+    }
+
+    // An organisation with no Eka settings: neither POST nor PUT turns a switch on, and the rest of the request applies.
+    @Test
+    public void theSettingsScreenCannotSwitchThemOnWithoutEkaSettings() {
+        TestDataSetupService.TestOrganisationData organisation = organisationWith("settingsabdmnoeka", new JsonObject());
+        setUser(organisation.getUser());
+        grant(organisation, PrivilegeType.EditOrganisationConfiguration);
+
+        organisationConfigController.save(request(new JsonObject().with(ABHA, true).with("enableComments", true)));
+        organisationConfigRepository.flush();
+        assertNotEquals(true, settingsOf(organisation).get(ABHA));
+        assertEquals(true, settingsOf(organisation).get("enableComments"));
+
+        organisationConfigController.update(request(new JsonObject().with(ABHA, true).with(SHARING, true)));
+        organisationConfigRepository.flush();
+        assertNotEquals(true, settingsOf(organisation).get(ABHA));
+        assertNotEquals(true, settingsOf(organisation).get(SHARING));
     }
 
     private TestDataSetupService.TestOrganisationData organisationWith(String name, JsonObject settings) {
