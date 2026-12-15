@@ -5,6 +5,7 @@ import org.avni.messaging.domain.EntityType;
 import org.avni.server.application.FormMapping;
 import org.avni.server.application.FormType;
 import org.avni.server.common.EntityHelper;
+import org.avni.server.common.HealthRecordSaved;
 import org.avni.server.common.Messageable;
 import org.avni.server.dao.*;
 import org.avni.server.domain.*;
@@ -141,6 +142,8 @@ public class ProgramEncounterService implements ScopeAwareService<ProgramEncount
     }
 
     @Messageable(EntityType.ProgramEncounter)
+    // Its call to save bypasses the proxy, so this entry point carries the hook itself.
+    @HealthRecordSaved
     public ProgramEncounter saveProgramEncounter(ProgramEncounterRequest request) throws ValidationException {
         logger.info(String.format("Saving programEncounter with uuid %s", request.getUuid()));
         checkForSchedulingCompleteConstraintViolation(request);
@@ -223,6 +226,7 @@ public class ProgramEncounterService implements ScopeAwareService<ProgramEncount
     }
 
     @Messageable(EntityType.ProgramEncounter)
+    @HealthRecordSaved
     public ProgramEncounter save(ProgramEncounter programEncounter) {
         ProgramEnrolment programEnrolment = programEncounter.getProgramEnrolment();
         Individual individual = programEnrolment.getIndividual();

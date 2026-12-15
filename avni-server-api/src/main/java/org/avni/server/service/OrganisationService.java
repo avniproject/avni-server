@@ -81,6 +81,7 @@ public class OrganisationService {
     private final AttendanceTypeRepository attendanceTypeRepository;
     private final SessionRepository sessionRepository;
     private final AttendanceRecordRepository attendanceRecordRepository;
+    private final AbhaLinkRepository abhaLinkRepository;
 
     private final FormRepository formRepository;
     private final AddressLevelTypeRepository addressLevelTypeRepository;
@@ -176,6 +177,7 @@ public class OrganisationService {
     private final ManualMessageRepository manualMessageRepository;
     private final MessageRuleRepository messageRuleRepository;
     private final ResetSyncRepository resetSyncRepository;
+    private final AbhaEventRepository abhaEventRepository;
     private final RuleFailureLogRepository ruleFailureLogRepository;
     private final TaskStatusRepository taskStatusRepository;
     private final TaskTypeRepository taskTypeRepository;
@@ -281,6 +283,7 @@ public class OrganisationService {
                                ManualMessageRepository manualMessageRepository,
                                MessageRuleRepository messageRuleRepository,
                                ResetSyncRepository resetSyncRepository,
+                               AbhaEventRepository abhaEventRepository,
                                RuleFailureLogRepository ruleFailureLogRepository,
                                TaskStatusRepository taskStatusRepository,
                                TaskTypeRepository taskTypeRepository,
@@ -291,7 +294,8 @@ public class OrganisationService {
                                DashboardMapper dashboardMapper,
                                GroupDashboardService groupDashboardService, CustomQueryService customQueryService, StorageManagementConfigRepository storageManagementConfigRepository, LocationService locationService, CatchmentService catchmentService, CustomCardConfigRepository customCardConfigRepository, DownloadableContentRepository downloadableContentRepository, ModelKeyRepository modelKeyRepository, OrgStorageCredentialRepository orgStorageCredentialRepository,
                                CalendarRepository calendarRepository, CalendarDateMarkerRepository calendarDateMarkerRepository, AttendanceTypeRepository attendanceTypeRepository,
-                               SessionRepository sessionRepository, AttendanceRecordRepository attendanceRecordRepository) {
+                               SessionRepository sessionRepository, AttendanceRecordRepository attendanceRecordRepository,
+                               AbhaLinkRepository abhaLinkRepository) {
         this.formRepository = formRepository;
         this.addressLevelTypeRepository = addressLevelTypeRepository;
         this.locationRepository = locationRepository;
@@ -382,6 +386,7 @@ public class OrganisationService {
         this.manualMessageRepository = manualMessageRepository;
         this.messageRuleRepository = messageRuleRepository;
         this.resetSyncRepository = resetSyncRepository;
+        this.abhaEventRepository = abhaEventRepository;
         this.ruleFailureLogRepository = ruleFailureLogRepository;
         this.taskStatusRepository = taskStatusRepository;
         this.taskTypeRepository = taskTypeRepository;
@@ -402,6 +407,7 @@ public class OrganisationService {
         this.attendanceTypeRepository = attendanceTypeRepository;
         this.sessionRepository = sessionRepository;
         this.attendanceRecordRepository = attendanceRecordRepository;
+        this.abhaLinkRepository = abhaLinkRepository;
         logger = LoggerFactory.getLogger(this.getClass());
         this.groupDashboardService = groupDashboardService;
     }
@@ -453,8 +459,10 @@ public class OrganisationService {
                 taskUnAssignmentRepository,
                 taskRepository,
                 userSubjectRepository,
+                abhaLinkRepository,
                 individualRepository,
                 resetSyncRepository,
+                abhaEventRepository,
         };
         return transactionalRepositories;
     }
@@ -484,8 +492,10 @@ public class OrganisationService {
                 "task_unassignment",
                 "task",
                 "user_subject",
+                "abha_link",
                 "individual",
-                "reset_sync"
+                "reset_sync",
+                "abha_event"
         );
     }
 
@@ -1080,7 +1090,15 @@ public class OrganisationService {
     public void deleteNonRepositoryTransactionalData(Organisation organisation) {
         String individualRelativeDeletionQuery = "delete from individual_relative where organisation_id = %d and organisation_id > 1";
         jdbcTemplate.execute(String.format(individualRelativeDeletionQuery, organisation.getId()));
+        String abdmDeletionQuery = "delete from %s where organisation_id = %d and organisation_id > 1";
+        ABDM_TABLES_CHILD_FIRST.forEach(table -> jdbcTemplate.execute(String.format(abdmDeletionQuery, table, organisation.getId())));
     }
+
+    // Child tables before the rows they reference; abdm_care_context and abdm_link_request reference individual.
+    private static final List<String> ABDM_TABLES_CHILD_FIRST = Arrays.asList("abdm_health_information", "abdm_data_flow",
+            "abdm_consent_status", "abdm_consent", "abdm_care_context", "abdm_link_request", "abdm_parked_event",
+            "abdm_inbound_event", "abdm_job_run", "abdm_message", "abdm_record_read");
+
     public void deleteDataFromPublicTableForOrg(String tableName, Organisation organisation) {
         String query = String.format("delete from public.%s where organisation_id = %d and organisation_id > 1", tableName, organisation.getId());
         logger.info("Executing query: " + query);

@@ -1,9 +1,13 @@
 package org.avni.server.service;
 
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVParser;
+import org.apache.commons.csv.CSVRecord;
 import org.avni.server.application.FormElement;
 import org.avni.server.application.FormMapping;
 import org.avni.server.application.FormType;
+import org.avni.server.application.OrganisationConfigSettingKey;
 import org.avni.server.config.InvalidConfigurationException;
 import org.avni.server.dao.*;
 import org.avni.server.dao.application.FormMappingRepository;
@@ -15,6 +19,7 @@ import org.avni.server.importer.batch.csv.writer.header.EncounterUploadMode;
 import org.avni.server.importer.batch.csv.writer.header.ProgramEnrolmentUploadMode;
 import org.avni.server.importer.batch.csv.writer.header.GroupMemberHeaders;
 import org.avni.server.importer.batch.csv.writer.header.HouseholdMemberHeaders;
+import org.avni.server.importer.batch.csv.writer.header.UsersAndCatchmentsHeaders;
 import org.avni.server.util.BadRequestError;
 import org.avni.server.util.FileUtil;
 import org.slf4j.Logger;
@@ -28,6 +33,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.StringReader;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -321,7 +327,32 @@ public class ImportService implements ImportLocationsConstants {
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
-        return sampleFileBuilder.toString();
+        return withAbhaHealthFacilityColumn(sampleFileBuilder.toString());
+    }
+
+    // Only an organisation with ABHA on is shown the column; every other organisation's sample file is as it was.
+    private String withAbhaHealthFacilityColumn(String sampleFile) {
+        OrganisationConfig organisationConfig = organisationConfigRepository.findByOrganisationId(UserContextHolder.getUserContext().getOrganisationId());
+        if (organisationConfig == null || !organisationConfig.isFeatureEnabled(OrganisationConfigSettingKey.enableAbha.name())) return sampleFile;
+        String[] lines = sampleFile.split(STRING_CONSTANT_NEW_LINE, -1);
+        int width = columnsIn(lines[0]) + 1;
+        for (int i = 0; i < lines.length; i++) {
+            if (lines[i].isEmpty()) continue;
+            String cell = i == 0 ? UsersAndCatchmentsHeaders.ABHA_HEALTH_FACILITY_ID
+                    : i == 1 ? "\"Optional. One of the organisation's Eka health facility IDs. Blank keeps the current value\"" : "";
+            // The sample rows end one cell short of the header, so the new cell is placed under its own column.
+            lines[i] = lines[i] + STRING_CONSTANT_SEPARATOR.repeat(Math.max(1, width - columnsIn(lines[i]))) + cell;
+        }
+        return String.join(STRING_CONSTANT_NEW_LINE, lines);
+    }
+
+    private static int columnsIn(String csvLine) {
+        try (CSVParser parser = CSVFormat.DEFAULT.parse(new StringReader(csvLine))) {
+            List<CSVRecord> records = parser.getRecords();
+            return records.isEmpty() ? 0 : records.get(0).size();
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     private void appendDescriptionForUsersAndCatchments(StringBuilder sampleFileBuilder, BufferedReader csvReader) throws IOException {
