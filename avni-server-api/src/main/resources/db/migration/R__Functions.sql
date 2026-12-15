@@ -3,6 +3,12 @@ CREATE OR REPLACE FUNCTION create_db_user(inrolname text, inpassword text)
     RETURNS BIGINT AS
 $BODY$
 BEGIN
+    -- The ETL calls this for every organisation on every run, inside a transaction that stays open while it migrates
+    -- that organisation's schema. Its grants leave the catalog rows of every public table, view, sequence and function
+    -- updated but uncommitted until then, and a second create_db_user granting on the same rows fails with "tuple
+    -- concurrently updated" once the first commits (avni-server#1133). Callers of create_db_user queue here instead;
+    -- the lock is released when the caller's transaction ends. Other grants (migrations, R__Views) do not take it.
+    PERFORM pg_advisory_xact_lock(hashtext('avni'), hashtext('create_db_user'));
     IF NOT EXISTS(SELECT rolname FROM pg_roles WHERE rolname = inrolname)
     THEN
         EXECUTE 'CREATE ROLE ' || quote_ident(inrolname) || ' NOINHERIT LOGIN PASSWORD ' || quote_literal(inpassword);
