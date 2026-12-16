@@ -23,7 +23,9 @@ public enum FormType {
     Location,
     Task,
     Approval,
-    Rejection;
+    Rejection,
+    Consent,
+    ConsentWithdrawal;
 
     static final FormType[] performEncounterTypes = {Encounter, ProgramEncounter};
     static final FormType[] cancelEncounterTypes = {IndividualEncounterCancellation, ProgramEncounterCancellation};
@@ -47,6 +49,8 @@ public enum FormType {
         put(Task, PrivilegeType.EditTaskType);
         put(Approval, PrivilegeType.EditApproval);
         put(Rejection, PrivilegeType.EditRejection);
+        put(Consent, PrivilegeType.EditSubjectType);
+        put(ConsentWithdrawal, PrivilegeType.EditSubjectType);
     }};
 
     /**
@@ -92,5 +96,9 @@ public enum FormType {
 
     public boolean isLinkedToProgram() {
         return this.isIn(linkedToProgram);
+    }
+
+    public boolean isConsentForm() {
+        return this == Consent || this == ConsentWithdrawal;
     }
 }

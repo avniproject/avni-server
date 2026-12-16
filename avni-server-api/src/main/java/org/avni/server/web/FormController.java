@@ -208,6 +208,7 @@ public class FormController implements RestControllerResourceProcessor<BasicForm
     public ResponseEntity updateMetadata(@RequestBody CreateUpdateFormRequest request, @PathVariable String formUUID) {
         Form form = validateUpdateMetadata(request, formUUID);
         List<FormMappingRequest> formMappingRequests = request.getFormMappings();
+        FormType previousFormType = form.getFormType();
         form.setName(request.getName());
         form.setFormType(FormType.valueOf(request.getFormType()));
 
@@ -225,6 +226,7 @@ public class FormController implements RestControllerResourceProcessor<BasicForm
             formMappingContract.setEnableApproval(formMappingRequest.isEnableApproval());
             formMappingService.createOrUpdateFormMapping(formMappingContract);
         });
+        formMappingService.assertConsentFormMappingsOnSubjectTypeOnly(form, previousFormType, form.isVoided());
         return ResponseEntity.ok(null);
     }
 

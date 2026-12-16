@@ -48,14 +48,16 @@ public class FormService implements NonScopeAwareService {
     private final FormElementRepository formElementRepository;
     private final FormElementGroupRepository formElementGroupRepository;
     private final S3Service s3Service;
+    private final FormMappingService formMappingService;
 
-    public FormService(FormRepository formRepository, OrganisationConfigService organisationConfigService, ConceptRepository conceptRepository, AccessControlService accessControlService, FormElementRepository formElementRepository, FormElementGroupRepository formElementGroupRepository, S3Service s3Service) {
+    public FormService(FormRepository formRepository, OrganisationConfigService organisationConfigService, ConceptRepository conceptRepository, AccessControlService accessControlService, FormElementRepository formElementRepository, FormElementGroupRepository formElementGroupRepository, S3Service s3Service, FormMappingService formMappingService) {
         this.formRepository = formRepository;
         this.organisationConfigService = organisationConfigService;
         this.conceptRepository = conceptRepository;
         this.accessControlService = accessControlService;
         this.formElementRepository = formElementRepository;
         this.formElementGroupRepository = formElementGroupRepository;
+        this.formMappingService = formMappingService;
         this.s3Service = s3Service;
     }
 
@@ -80,6 +82,8 @@ public class FormService implements NonScopeAwareService {
 
     public void saveForm(FormContract formRequest) throws FormBuilderException {
         Form existingForm = formRepository.findByUuid(formRequest.getUuid());
+        FormType previousFormType = existingForm == null ? null : existingForm.getFormType();
+        boolean wasVoided = existingForm != null && existingForm.isVoided();
         FormBuilder formBuilder = new FormBuilder(existingForm);
         Form form = formBuilder.withName(formRequest.getName())
                 .withType(formRequest.getFormType())
@@ -106,6 +110,7 @@ public class FormService implements NonScopeAwareService {
         //This updateAudit forces audit updates
         form.updateAudit();
         accessControlService.checkPrivilege(FormType.getPrivilegeType(form));
+        formMappingService.assertConsentFormMappingsOnSubjectTypeOnly(form, previousFormType, wasVoided);
         formRepository.save(form);
     }
 

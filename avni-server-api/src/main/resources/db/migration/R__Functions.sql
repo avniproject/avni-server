@@ -428,6 +428,9 @@ begin
               (f.form_type = 'IndividualProfile' and
                (entityId is not null or observationsTypeEntityId is not null))
                   or
+              (f.form_type in ('Consent', 'ConsentWithdrawal') and
+               (entityId is not null or observationsTypeEntityId is not null))
+                  or
               (f.form_type = 'ProgramEnrolment' and
                (entityId is null or observationsTypeEntityId is not null))
                   or
@@ -459,7 +462,8 @@ begin
                    'ProgramEnrolment/Exit - with program, no encounter type | ' ||
                    'ProgramEncounter/Cancellation - with program and encounter type | ' ||
                    'Encounter/IndividualCancellation - no program, with encounter type | ' ||
-                   'Approval/Rejection - any combination';
+                   'Approval/Rejection - any combination | ' ||
+                   'Consent/ConsentWithdrawal - no program, no encounter type';
     end if;
 
     -- Check for duplicate mappings.

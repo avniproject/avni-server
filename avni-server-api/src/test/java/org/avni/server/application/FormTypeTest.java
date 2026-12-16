@@ -62,4 +62,27 @@ public class FormTypeTest {
                 .filter(formType -> formType != FormType.Approval && formType != FormType.Rejection)
                 .forEach(formType -> assertFalse(formType.name(), formType.isApprovalDecisionForm()));
     }
+
+    @Test
+    public void consentFormTypesNeedEditSubjectType() {
+        assertEquals(PrivilegeType.EditSubjectType, FormType.getPrivilegeType(FormType.Consent));
+        assertEquals(PrivilegeType.EditSubjectType, FormType.getPrivilegeType(FormType.ConsentWithdrawal));
+    }
+
+    @Test
+    public void onlyConsentAndConsentWithdrawalAreConsentForms() {
+        assertTrue(FormType.Consent.isConsentForm());
+        assertTrue(FormType.ConsentWithdrawal.isConsentForm());
+        Arrays.stream(FormType.values())
+                .filter(formType -> formType != FormType.Consent && formType != FormType.ConsentWithdrawal)
+                .forEach(formType -> assertFalse(formType.name(), formType.isConsentForm()));
+    }
+
+    @Test
+    public void consentFormsNeverGoThroughApproval() {
+        assertNull(FormType.Consent.getApprovalEntityType());
+        assertNull(FormType.ConsentWithdrawal.getApprovalEntityType());
+        assertFalse(FormType.Consent.isApprovalDecisionForm());
+        assertFalse(FormType.ConsentWithdrawal.isApprovalDecisionForm());
+    }
 }

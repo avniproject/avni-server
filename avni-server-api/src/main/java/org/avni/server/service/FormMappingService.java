@@ -136,6 +136,9 @@ public class FormMappingService implements NonScopeAwareService {
         if (!formMappingRequest.isVoided() && form.getFormType().isApprovalDecisionForm()) {
             assertCombinationCanProduceAnApproval(formMapping);
         }
+        if (!formMappingRequest.isVoided()) {
+            assertConsentFormOnSubjectTypeOnly(formMapping);
+        }
 
         // Only when this row is new or its combination actually moved. Two live mappings can already share
         // a combination - changing a form's type does not re-run the constraint on form_mapping - and
@@ -164,6 +167,10 @@ public class FormMappingService implements NonScopeAwareService {
      * clash that produces this error is with a mapping belonging to a different form.
      */
     private void assertNoDuplicateMapping(FormMapping formMapping) {
+        assertNoDuplicateMapping(formMapping.getForm().getFormType(), formMapping);
+    }
+
+    private void assertNoDuplicateMapping(FormType formType, FormMapping formMapping) {
         if (formMapping.isVoided()) return;
 
         List<FormMapping> duplicates = formMappingRepository.findDuplicateFormMappings(
@@ -172,7 +179,7 @@ public class FormMappingService implements NonScopeAwareService {
                 idOf(formMapping.getProgram()),
                 idOf(formMapping.getEncounterType()),
                 idOf(formMapping.getTaskType()),
-                formMapping.getForm().getFormType(),
+                formType,
                 formMapping.getId());
 
         if (duplicates.isEmpty()) return;
@@ -340,6 +347,9 @@ public class FormMappingService implements NonScopeAwareService {
                 && form != null && form.getFormType().isApprovalDecisionForm()) {
             assertCombinationCanProduceAnApproval(formMapping);
         }
+        if (!Boolean.TRUE.equals(formMappingRequest.getIsVoided()) && form != null) {
+            assertConsentFormOnSubjectTypeOnly(formMapping);
+        }
 
         formMappingRepository.saveFormMapping(formMapping);
     }
@@ -480,5 +490,32 @@ public class FormMappingService implements NonScopeAwareService {
         List<SubjectType> subjectTypes = subjectTypeRepository.findAllByUuidIn(subjectTypeUuids);
         List<Program> programs = programRepository.findAllByUuidIn(programUuids);
         return getUniqueEncounterTypes(formMappingRepository.getAllProgramEncounterTypeFormMapping(subjectTypes, programs), FormType.ProgramEncounter);
+    }
+
+    public static final String CONSENT_FORM_ON_SUBJECT_TYPE_ONLY =
+            "A Consent or Consent Withdrawal form can only be attached to a subject type, not to a programme or a visit type.";
+
+    public void assertConsentFormMappingsOnSubjectTypeOnly(Form form, FormType previousFormType, boolean wasVoided) {
+        if (form.getId() == null || !form.getFormType().isConsentForm()) return;
+        boolean typeChanged = form.getFormType() != previousFormType;
+        boolean restored = wasVoided && !form.isVoided();
+        if (!typeChanged && !restored) return;
+        formMappingRepository.findByFormIdAndIsVoidedFalse(form.getId())
+                .forEach(formMapping -> {
+                    assertConsentFormOnSubjectTypeOnly(form.getFormType(), formMapping);
+                    assertNoDuplicateMapping(form.getFormType(), formMapping);
+                });
+    }
+
+    private void assertConsentFormOnSubjectTypeOnly(FormMapping formMapping) {
+        if (formMapping.getForm() == null) return;
+        assertConsentFormOnSubjectTypeOnly(formMapping.getForm().getFormType(), formMapping);
+    }
+
+    private void assertConsentFormOnSubjectTypeOnly(FormType formType, FormMapping formMapping) {
+        if (!formType.isConsentForm()) return;
+        if (formMapping.getSubjectType() == null || formMapping.getProgram() != null || formMapping.getEncounterType() != null) {
+            throw new ValidationException(CONSENT_FORM_ON_SUBJECT_TYPE_ONLY);
+        }
     }
 }
