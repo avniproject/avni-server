@@ -85,7 +85,8 @@ public class BundleService extends RoleSwitchableRepository {
             organisationService.addTranslations(orgId, zos);
             organisationService.addOldRuleDependency(orgId, zos);
             organisationService.addOldRules(orgId, zos);
-            organisationService.addCustomQueries(orgId,zos);
+            // Saved queries are deliberately left out: the importer refuses them, so writing them here makes every
+            // unedited round trip report an error. See CustomQueryService.processCustomQueries.
         }
         return baos;
     }
