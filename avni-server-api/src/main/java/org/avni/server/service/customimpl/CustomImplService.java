@@ -175,6 +175,7 @@ public class CustomImplService {
                 .where(notVoided())
                 .and(withEncounterTypeId(encounterType.getId()))
                 .and(withStatus(status))
+                .and(withLiveSubjectWhenScheduled(status))
                 .and(withSubjectInLocations(descendantIds))
                 .and(withLinkedObservation(linkedEncounterType, request.linkedObservationConceptUuid(), linkedSubtreeUuids));
 
@@ -226,6 +227,14 @@ public class CustomImplService {
                     cb.isNotNull(root.get("earliestVisitDateTime"))
             );
         };
+    }
+
+    // A voided subject's visits stay live (Avni voids only the individual, IndividualService.voidSubject),
+    // so a booked review of a deleted patient is nobody's work (PE-412).
+    private static Specification<Encounter> withLiveSubjectWhenScheduled(EncounterStatus status) {
+        return status == EncounterStatus.SCHEDULED
+                ? (root, q, cb) -> cb.isFalse(root.get("individual").get("isVoided"))
+                : (root, q, cb) -> cb.conjunction();
     }
 
     private static Specification<Encounter> withSubjectInLocations(List<Long> ids) {

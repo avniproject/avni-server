@@ -1,5 +1,6 @@
 package org.avni.server.web.customimpl;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import org.avni.server.common.AbstractControllerIntegrationTest;
 import org.junit.Test;
 import org.springframework.http.HttpStatus;
@@ -7,10 +8,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.context.jdbc.SqlMergeMode;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 // Happy-path smoke tests only. TODO: cover status filter, locationUuid subtree,
-// pagination, 4xx responses, multi-org RLS isolation, and voided exclusion once
+// pagination, 4xx responses and multi-org RLS isolation once
 // AddressLevel/Catchment/Encounter fixtures are in place.
 @Sql(value = {"/test-data.sql"}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 @Sql(value = {"/tear-down.sql"}, executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
@@ -90,5 +94,97 @@ public class CustomImplControllerIntegrationTest extends AbstractControllerInteg
                 base + "api/impl/encountersWithLocation?encounterType=DefinitelyDoesNotExist",
                 String.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    // avniproject/avni-server#1159 (PE-412): deleting a patient voids only the individual, so its visits stay live.
+    private static final String GP1 = "04c419a4-4fbe-4d54-b4d2-8e669f0e47a4";
+    private static final String LIVE_PATIENT = "00000000-0000-4000-8000-1159000000a1";
+    private static final String DELETED_PATIENT = "00000000-0000-4000-8000-1159000000a2";
+    // test-data.sql gives GP1 no type, and the response keys a place by its type name.
+    private static final String VILLAGE_TYPE = "INSERT INTO address_level_type (uuid, name, organisation_id, version, level, created_by_id, last_modified_by_id, created_date_time, last_modified_date_time) VALUES ('00000000-0000-4000-8000-1159000000c1', 'Village', 2, 1, 1, 1, 1, now(), now())";
+    private static final String GP1_IS_A_VILLAGE = "UPDATE address_level SET type_id = (select id from address_level_type where name = 'Village') WHERE id = 3";
+    private static final String LIVE_ENCOUNTER = "00000000-0000-4000-8000-1159000000b1";
+    private static final String DELETED_PATIENTS_ENCOUNTER = "00000000-0000-4000-8000-1159000000b2";
+    private static final String DELETED_ENCOUNTER = "00000000-0000-4000-8000-1159000000b3";
+    private static final String PATIENT_PREFIX = "INSERT INTO individual (uuid, address_id, version, date_of_birth, date_of_birth_verified, first_name, last_name, gender_id, organisation_id, subject_type_id, observations, created_by_id, last_modified_by_id, created_date_time, last_modified_date_time, is_voided) VALUES ('";
+    private static final String PATIENT_SUFFIX = ", 3, 1, current_timestamp, FALSE, 'Patient', 'X', 2, 2, (select id from subject_type where name = 'Individual'), '{}'::jsonb, 1, 1, now(), now(), ";
+    private static final String LIVE_PATIENT_ROW = PATIENT_PREFIX + LIVE_PATIENT + "'" + PATIENT_SUFFIX + "FALSE)";
+    private static final String DELETED_PATIENT_ROW = PATIENT_PREFIX + DELETED_PATIENT + "'" + PATIENT_SUFFIX + "TRUE)";
+    private static final String ENCOUNTER_PREFIX = "INSERT INTO encounter (organisation_id, individual_id, encounter_type_id, observations, encounter_date_time, earliest_visit_date_time, max_visit_date_time, uuid, version, created_by_id, last_modified_by_id, created_date_time, last_modified_date_time, address_id, is_voided) VALUES (2, (select id from individual where uuid = '";
+    private static final String ENCOUNTER_MIDDLE = "'), (select id from encounter_type where name = 'Sample Encounter Type'), '{}'::jsonb, ";
+    private static final String SCHEDULED = "NULL, now(), now() + interval '7 days', '";
+    private static final String COMPLETED = "now(), NULL, NULL, '";
+    private static final String ENCOUNTER_END = "', 1, 1, 1, now(), now(), 3, ";
+    private static final String SCHEDULED_ON_LIVE = ENCOUNTER_PREFIX + LIVE_PATIENT + ENCOUNTER_MIDDLE + SCHEDULED + LIVE_ENCOUNTER + ENCOUNTER_END + "FALSE)";
+    private static final String SCHEDULED_ON_DELETED = ENCOUNTER_PREFIX + DELETED_PATIENT + ENCOUNTER_MIDDLE + SCHEDULED + DELETED_PATIENTS_ENCOUNTER + ENCOUNTER_END + "FALSE)";
+    private static final String COMPLETED_ON_LIVE = ENCOUNTER_PREFIX + LIVE_PATIENT + ENCOUNTER_MIDDLE + COMPLETED + LIVE_ENCOUNTER + ENCOUNTER_END + "FALSE)";
+    private static final String COMPLETED_ON_DELETED = ENCOUNTER_PREFIX + DELETED_PATIENT + ENCOUNTER_MIDDLE + COMPLETED + DELETED_PATIENTS_ENCOUNTER + ENCOUNTER_END + "FALSE)";
+    private static final String DELETED_SCHEDULED_ON_LIVE = ENCOUNTER_PREFIX + LIVE_PATIENT + ENCOUNTER_MIDDLE + SCHEDULED + DELETED_ENCOUNTER + ENCOUNTER_END + "TRUE)";
+
+    private JsonNode getEncounters(String query) throws Exception {
+        ResponseEntity<String> response = template.getForEntity(
+                base + "api/impl/encountersWithLocation?encounterType=Sample Encounter Type&" + query, String.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return mapper.readTree(response.getBody());
+    }
+
+    private static List<String> encounterUuids(JsonNode page) {
+        List<String> uuids = new ArrayList<>();
+        page.get("content").forEach(row -> uuids.add(row.get("encounterUuid").asText()));
+        return uuids;
+    }
+
+    private static boolean subjectVoided(JsonNode page, String encounterUuid) {
+        for (JsonNode row : page.get("content")) {
+            if (row.get("encounterUuid").asText().equals(encounterUuid)) return row.get("subject").get("voided").asBoolean();
+        }
+        throw new AssertionError("no row for " + encounterUuid);
+    }
+
+    @Test
+    @SqlMergeMode(SqlMergeMode.MergeMode.MERGE)
+    @Sql(statements = {VILLAGE_TYPE, GP1_IS_A_VILLAGE, LIVE_PATIENT_ROW, DELETED_PATIENT_ROW, SCHEDULED_ON_LIVE, SCHEDULED_ON_DELETED}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+    public void encountersWithLocationLeavesOutTheBookedReviewsOfADeletedPatient() throws Exception {
+        JsonNode page = getEncounters("status=scheduled");
+        assertThat(encounterUuids(page)).containsExactly(LIVE_ENCOUNTER);
+        assertThat(page.get("totalElements").asInt()).isEqualTo(1);
+        assertThat(subjectVoided(page, LIVE_ENCOUNTER)).isFalse();
+    }
+
+    @Test
+    @SqlMergeMode(SqlMergeMode.MergeMode.MERGE)
+    @Sql(statements = {VILLAGE_TYPE, GP1_IS_A_VILLAGE, LIVE_PATIENT_ROW, DELETED_PATIENT_ROW, COMPLETED_ON_LIVE, COMPLETED_ON_DELETED}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+    public void encountersWithLocationKeepsTheCompletedReviewsOfADeletedPatientAndMarksThem() throws Exception {
+        JsonNode page = getEncounters("status=completed&locationUuid=" + GP1);
+        assertThat(encounterUuids(page)).containsExactlyInAnyOrder(LIVE_ENCOUNTER, DELETED_PATIENTS_ENCOUNTER);
+        assertThat(page.get("totalElements").asInt()).isEqualTo(2);
+        assertThat(subjectVoided(page, DELETED_PATIENTS_ENCOUNTER)).isTrue();
+        assertThat(subjectVoided(page, LIVE_ENCOUNTER)).isFalse();
+    }
+
+    @Test
+    @SqlMergeMode(SqlMergeMode.MergeMode.MERGE)
+    @Sql(statements = {VILLAGE_TYPE, GP1_IS_A_VILLAGE, LIVE_PATIENT_ROW, SCHEDULED_ON_LIVE, DELETED_SCHEDULED_ON_LIVE}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+    public void encountersWithLocationStillLeavesOutADeletedReview() throws Exception {
+        JsonNode page = getEncounters("status=scheduled&locationUuid=" + GP1);
+        assertThat(encounterUuids(page)).containsExactly(LIVE_ENCOUNTER);
+    }
+
+    @Test
+    @SqlMergeMode(SqlMergeMode.MergeMode.MERGE)
+    @Sql(statements = {VILLAGE_TYPE, GP1_IS_A_VILLAGE, LIVE_PATIENT_ROW, DELETED_PATIENT_ROW, SCHEDULED_ON_LIVE, SCHEDULED_ON_DELETED}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+    public void encountersWithLocationLeavesOutADeletedPatientsBookedReviewUnderAPlaceFilter() throws Exception {
+        JsonNode page = getEncounters("status=scheduled&locationUuid=" + GP1);
+        assertThat(encounterUuids(page)).containsExactly(LIVE_ENCOUNTER);
+        assertThat(page.get("totalElements").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    @SqlMergeMode(SqlMergeMode.MergeMode.MERGE)
+    @Sql(statements = {VILLAGE_TYPE, GP1_IS_A_VILLAGE, LIVE_PATIENT_ROW, DELETED_PATIENT_ROW, SCHEDULED_ON_LIVE, SCHEDULED_ON_DELETED}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+    public void encountersWithLocationKeepsADeletedPatientsBookedReviewUnderStatusAll() throws Exception {
+        JsonNode page = getEncounters("status=all&locationUuid=" + GP1);
+        assertThat(encounterUuids(page)).containsExactlyInAnyOrder(LIVE_ENCOUNTER, DELETED_PATIENTS_ENCOUNTER);
+        assertThat(subjectVoided(page, DELETED_PATIENTS_ENCOUNTER)).isTrue();
     }
 }
