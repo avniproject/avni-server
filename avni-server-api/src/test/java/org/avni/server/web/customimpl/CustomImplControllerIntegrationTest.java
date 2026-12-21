@@ -3,6 +3,8 @@ package org.avni.server.web.customimpl;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.avni.server.common.AbstractControllerIntegrationTest;
 import org.junit.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.jdbc.Sql;
@@ -13,12 +15,13 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Happy-path smoke tests only. TODO: cover status filter, locationUuid subtree,
-// pagination, 4xx responses and multi-org RLS isolation once
-// AddressLevel/Catchment/Encounter fixtures are in place.
+// Not covered here: a second page, a patient in a place below the chosen one, and multi-org isolation.
 @Sql(value = {"/test-data.sql"}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 @Sql(value = {"/tear-down.sql"}, executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
 public class CustomImplControllerIntegrationTest extends AbstractControllerIntegrationTest {
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Override
     public void setUp() throws Exception {
@@ -101,8 +104,9 @@ public class CustomImplControllerIntegrationTest extends AbstractControllerInteg
     private static final String LIVE_PATIENT = "00000000-0000-4000-8000-1159000000a1";
     private static final String DELETED_PATIENT = "00000000-0000-4000-8000-1159000000a2";
     // test-data.sql gives GP1 no type, and the response keys a place by its type name.
+    private static final String VILLAGE_TYPE_UUID = "00000000-0000-4000-8000-1159000000c1";
     private static final String VILLAGE_TYPE = "INSERT INTO address_level_type (uuid, name, organisation_id, version, level, created_by_id, last_modified_by_id, created_date_time, last_modified_date_time) VALUES ('00000000-0000-4000-8000-1159000000c1', 'Village', 2, 1, 1, 1, 1, now(), now())";
-    private static final String GP1_IS_A_VILLAGE = "UPDATE address_level SET type_id = (select id from address_level_type where name = 'Village') WHERE id = 3";
+    private static final String GP1_IS_A_VILLAGE = "UPDATE address_level SET type_id = (select id from address_level_type where uuid = '" + VILLAGE_TYPE_UUID + "') WHERE uuid = '" + GP1 + "'";
     private static final String LIVE_ENCOUNTER = "00000000-0000-4000-8000-1159000000b1";
     private static final String DELETED_PATIENTS_ENCOUNTER = "00000000-0000-4000-8000-1159000000b2";
     private static final String DELETED_ENCOUNTER = "00000000-0000-4000-8000-1159000000b3";
@@ -120,6 +124,15 @@ public class CustomImplControllerIntegrationTest extends AbstractControllerInteg
     private static final String COMPLETED_ON_LIVE = ENCOUNTER_PREFIX + LIVE_PATIENT + ENCOUNTER_MIDDLE + COMPLETED + LIVE_ENCOUNTER + ENCOUNTER_END + "FALSE)";
     private static final String COMPLETED_ON_DELETED = ENCOUNTER_PREFIX + DELETED_PATIENT + ENCOUNTER_MIDDLE + COMPLETED + DELETED_PATIENTS_ENCOUNTER + ENCOUNTER_END + "FALSE)";
     private static final String DELETED_SCHEDULED_ON_LIVE = ENCOUNTER_PREFIX + LIVE_PATIENT + ENCOUNTER_MIDDLE + SCHEDULED + DELETED_ENCOUNTER + ENCOUNTER_END + "TRUE)";
+
+    private static final String REFERRAL_CONCEPT = "00000000-0000-4000-8000-1159000000d1";
+    private static final String LIVE_REFERRAL_ENCOUNTER = "00000000-0000-4000-8000-1159000000b4";
+    private static final String DELETED_REFERRAL_ENCOUNTER = "00000000-0000-4000-8000-1159000000b5";
+    // A completed visit whose observations name GP1 under REFERRAL_CONCEPT, the referral facility the filter goes by.
+    private static String referredToGp1(String patient, String encounterUuid) {
+        return ENCOUNTER_PREFIX + patient + "'), (select id from encounter_type where name = 'Sample Encounter Type'), '{\"" + REFERRAL_CONCEPT + "\": \"" + GP1 + "\"}'::jsonb, "
+                + COMPLETED + encounterUuid + ENCOUNTER_END + "FALSE)";
+    }
 
     private JsonNode getEncounters(String query) throws Exception {
         ResponseEntity<String> response = template.getForEntity(
@@ -145,7 +158,7 @@ public class CustomImplControllerIntegrationTest extends AbstractControllerInteg
     @SqlMergeMode(SqlMergeMode.MergeMode.MERGE)
     @Sql(statements = {VILLAGE_TYPE, GP1_IS_A_VILLAGE, LIVE_PATIENT_ROW, DELETED_PATIENT_ROW, SCHEDULED_ON_LIVE, SCHEDULED_ON_DELETED}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
     public void encountersWithLocationLeavesOutTheBookedReviewsOfADeletedPatient() throws Exception {
-        JsonNode page = getEncounters("status=scheduled");
+        JsonNode page = getEncounters("status=scheduled&size=1");
         assertThat(encounterUuids(page)).containsExactly(LIVE_ENCOUNTER);
         assertThat(page.get("totalElements").asInt()).isEqualTo(1);
         assertThat(subjectVoided(page, LIVE_ENCOUNTER)).isFalse();
@@ -174,7 +187,32 @@ public class CustomImplControllerIntegrationTest extends AbstractControllerInteg
     @SqlMergeMode(SqlMergeMode.MergeMode.MERGE)
     @Sql(statements = {VILLAGE_TYPE, GP1_IS_A_VILLAGE, LIVE_PATIENT_ROW, DELETED_PATIENT_ROW, SCHEDULED_ON_LIVE, SCHEDULED_ON_DELETED}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
     public void encountersWithLocationLeavesOutADeletedPatientsBookedReviewUnderAPlaceFilter() throws Exception {
-        JsonNode page = getEncounters("status=scheduled&locationUuid=" + GP1);
+        JsonNode page = getEncounters("status=scheduled&size=1&locationUuid=" + GP1);
+        assertThat(encounterUuids(page)).containsExactly(LIVE_ENCOUNTER);
+        assertThat(page.get("totalElements").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    @SqlMergeMode(SqlMergeMode.MergeMode.MERGE)
+    @Sql(statements = {VILLAGE_TYPE, GP1_IS_A_VILLAGE, LIVE_PATIENT_ROW, DELETED_PATIENT_ROW, SCHEDULED_ON_LIVE, SCHEDULED_ON_DELETED}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+    public void encountersWithLocationListsARestoredPatientsBookedReviewAgain() throws Exception {
+        assertThat(encounterUuids(getEncounters("status=scheduled"))).containsExactly(LIVE_ENCOUNTER);
+        // JdbcTemplate (autowired above) commits at once, so the server thread sees it.
+        jdbc.update("UPDATE individual SET is_voided = false WHERE uuid = ?", DELETED_PATIENT);
+        JsonNode page = getEncounters("status=scheduled");
+        assertThat(encounterUuids(page)).containsExactlyInAnyOrder(LIVE_ENCOUNTER, DELETED_PATIENTS_ENCOUNTER);
+        assertThat(page.get("totalElements").asInt()).isEqualTo(2);
+        assertThat(subjectVoided(page, DELETED_PATIENTS_ENCOUNTER)).isFalse();
+    }
+
+    @Test
+    @SqlMergeMode(SqlMergeMode.MergeMode.MERGE)
+    @Sql(statements = {VILLAGE_TYPE, GP1_IS_A_VILLAGE, LIVE_PATIENT_ROW, DELETED_PATIENT_ROW, SCHEDULED_ON_LIVE, SCHEDULED_ON_DELETED}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+    public void encountersWithLocationLeavesOutADeletedPatientsBookedReviewUnderTheReferralFilter() throws Exception {
+        jdbc.update(referredToGp1(LIVE_PATIENT, LIVE_REFERRAL_ENCOUNTER));
+        jdbc.update(referredToGp1(DELETED_PATIENT, DELETED_REFERRAL_ENCOUNTER));
+        JsonNode page = getEncounters("status=scheduled&size=1&linkedEncounterType=Sample Encounter Type"
+                + "&linkedObservationConceptUuid=" + REFERRAL_CONCEPT + "&linkedLocationUuid=" + GP1);
         assertThat(encounterUuids(page)).containsExactly(LIVE_ENCOUNTER);
         assertThat(page.get("totalElements").asInt()).isEqualTo(1);
     }
