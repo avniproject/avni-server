@@ -15,6 +15,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/impl")
 public class CustomImplController {
@@ -31,6 +34,14 @@ public class CustomImplController {
     @PreAuthorize(value = "hasAnyAuthority('user')")
     public ResponseEntity<CatchmentLocationsResponse> getCatchmentLocations() {
         return ResponseEntity.ok(service.getCatchmentLocationsForCurrentUser());
+    }
+
+    // The names of the given logins in the caller's organisation, for the clinician web app's Health worker column.
+    @GetMapping("/userNames")
+    @Transactional(readOnly = true)
+    @PreAuthorize(value = "hasAnyAuthority('user')")
+    public ResponseEntity<Map<String, String>> getUserNames(@RequestParam("usernames") List<String> usernames) {
+        return ResponseEntity.ok(service.getUserNames(usernames));
     }
 
     @GetMapping("/encountersWithLocation")

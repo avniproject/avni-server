@@ -30,14 +30,19 @@ import org.springframework.web.server.ResponseStatusException;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
 public class CustomImplService {
     private static final int MAX_PAGE_SIZE = 200;
+    // A GET carries the logins in its link, and Tomcat refuses a request head over 8 KB, so the cap stays well under it.
+    public static final int MAX_USER_NAMES = 100;
 
     private final EncounterRepository encounterRepository;
     private final EncounterTypeRepository encounterTypeRepository;
@@ -56,6 +61,28 @@ public class CustomImplService {
         this.locationService = locationService;
         this.locationRepository = locationRepository;
         this.userRepository = userRepository;
+    }
+
+    /**
+     * The names of the given logins, for users of the caller's own organisation only, in the order asked. Voided users
+     * are included: a worker who has left still saved their screenings. A login with no name, or of another
+     * organisation, is left out, so the caller shows the login.
+     */
+    public Map<String, String> getUserNames(List<String> usernames) {
+        if (usernames.size() > MAX_USER_NAMES) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "At most " + MAX_USER_NAMES + " usernames per request");
+        }
+        Long organisationId = UserContextHolder.getUserContext().getOrganisationId();
+        Set<String> wanted = usernames.stream().filter(StringUtils::hasText).collect(Collectors.toCollection(LinkedHashSet::new));
+        if (organisationId == null || wanted.isEmpty()) return Map.of();
+        Map<String, User> found = userRepository.findAllByOrganisationIdAndUsernameIn(organisationId, wanted).stream()
+                .collect(Collectors.toMap(User::getUsername, Function.identity(), (a, b) -> a));
+        Map<String, String> names = new LinkedHashMap<>();
+        for (String username : wanted) {
+            User user = found.get(username);
+            if (user != null && StringUtils.hasText(user.getName())) names.put(username, user.getName().trim());
+        }
+        return names;
     }
 
     public CatchmentLocationsResponse getCatchmentLocationsForCurrentUser() {
