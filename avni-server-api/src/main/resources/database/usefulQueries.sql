@@ -691,6 +691,15 @@ inner join batch_job_instance bji on bje.job_instance_id = bji.job_instance_id
 where bji.job_name = 'importZipJob';
 
 -- Commands to forcefully terminate a Spring-Batch job
+-- Background jobs run one at a time (bgJobLauncher has a single thread), so one stuck job blocks uploads for every org.
+-- Any status change made here must bump version. The running job re-reads its status from the database only when
+-- the version differs (Spring Batch JdbcJobExecutionDao.synchronizeStatus), so on 21 Dec 2026 a plain
+-- "set status='STOPPING'" on job 53109 was never seen and the import kept reading rows for six minutes.
+-- The batch_step_execution update below ended the running thread within seconds: its version bump makes the thread's
+-- next save fail, and the next queued job starts. Update the step first, then the job. Do not restart the server:
+-- that re-runs the import.
+-- If the job update runs while the thread is still alive, the thread's last write replaces FAILED with UNKNOWN
+-- (job 53117, same day). Once the next queued job has a start_time, run both updates again; they stick then.
 
 select *
 from batch_step_execution
