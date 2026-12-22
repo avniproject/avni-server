@@ -254,7 +254,7 @@ public class SubjectTypeController implements RestControllerResourceProcessor<Su
         subjectTypeService.validateShouldSyncByLocation(request.getName(), request.getType(), request.isShouldSyncByLocation(), request.isVoided());
         SubjectType subjectType = operationalSubjectType.getSubjectType();
         // Consent applies only to Person and Individual subject types (avniproject/avni-server#1145). A bundle upload
-        // keeps the stored switch silently instead, so a bundle is never refused half way.
+        // clears consent with a warning instead, so a bundle is never refused half way.
         if (SubjectTypeConsentService.typeChangeLeavesConsentOnWrongType(subjectType, request.getType())) {
             return ResponseEntity.badRequest().body(ReactAdminUtil.generateJsonError(SubjectTypeConsentService.typeChangeRefusal(subjectType, request.getType())));
         }
