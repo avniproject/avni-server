@@ -224,6 +224,20 @@ public class SubjectTypeConsentSwitchTest extends AbstractControllerIntegrationT
     }
 
     @Test
+    public void switchOnRefusedForAVoidedSubjectTypeAndSwitchOffAllowed() throws Exception {
+        SubjectType voided = reload();
+        voided.setVoided(true);
+        voided.setSettings(new JsonObject().with("consentRequired", true).with("consentSwitchedOnDateTime", D));
+        subjectTypeRepository.save(voided);
+
+        assertRefused(person, switchBody(true, false, false), 404, "Subject type not found.");
+
+        mockMvc.perform(put(switchPath(person)).contentType(MediaType.APPLICATION_JSON).content(switchBody(false, false, false)))
+                .andExpect(status().isOk());
+        assertEquals(false, reload().getSettings().get("consentRequired"));
+    }
+
+    @Test
     public void switchOnSucceedsAndAnswersTheFourValues() throws Exception {
         readyForConsent(person);
         String body = mockMvc.perform(put(switchPath(person)).contentType(MediaType.APPLICATION_JSON)

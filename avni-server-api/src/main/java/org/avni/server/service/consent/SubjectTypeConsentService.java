@@ -48,6 +48,7 @@ public class SubjectTypeConsentService {
         if (subjectType == null) throw new ConsentSwitchRefused(HttpStatus.NOT_FOUND, NOT_FOUND);
         // Switching off is always allowed, so a subject type left with consent on is never stuck with it.
         if (request.isConsentRequired()) {
+            if (subjectType.isVoided()) throw new ConsentSwitchRefused(HttpStatus.NOT_FOUND, NOT_FOUND);
             if (!CONSENT_SUBJECT_TYPES.contains(subjectType.getType())) throw new ConsentSwitchRefused(HttpStatus.BAD_REQUEST, WRONG_TYPE);
             assertReadyForConsent(subjectType);
         }
