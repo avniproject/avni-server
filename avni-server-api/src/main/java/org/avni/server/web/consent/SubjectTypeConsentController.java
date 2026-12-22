@@ -12,7 +12,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -35,7 +34,6 @@ public class SubjectTypeConsentController {
     }
 
     @PutMapping("/web/subjectType/{uuid}/consent")
-    @Transactional
     @PreAuthorize("hasAnyAuthority('user')")
     public SubjectTypeConsentResponse save(@PathVariable String uuid, @RequestBody SubjectTypeConsentRequest request) {
         accessControlService.checkPrivilege(PrivilegeType.EditSubjectType);

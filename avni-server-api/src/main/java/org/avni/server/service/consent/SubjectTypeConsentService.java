@@ -17,6 +17,7 @@ import org.joda.time.DateTimeZone;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Objects;
 import java.util.Set;
@@ -57,6 +58,7 @@ public class SubjectTypeConsentService {
         return String.format("Switch consent off before changing %s to %s.", stored.getName(), requestedType);
     }
 
+    @Transactional
     public SubjectTypeConsentResponse save(String subjectTypeUuid, SubjectTypeConsentRequest request) {
         SubjectType subjectType = subjectTypeRepository.findByUuid(subjectTypeUuid);
         // A parent organisation's subject type is visible to its children but is not theirs to change.
