@@ -8,6 +8,8 @@ import org.avni.server.domain.consent.ConsentTemplateSetLanguage;
 import org.avni.server.framework.security.UserContextHolder;
 import org.avni.server.service.accessControl.AccessControlService;
 import org.avni.server.service.consent.ConsentTemplateSetService;
+import org.avni.server.util.BadRequestError;
+import org.avni.server.util.ReactAdminUtil;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -129,5 +131,15 @@ public class ConsentTemplateSetController {
                 .with("uuid", language.getUuid())
                 .with("locale", language.getLocale().name())
                 .with("content", language.getContent());
+    }
+
+    /**
+     * Local to this controller, as OrganisationConfigController and FormController do: ErrorInterceptors answers a
+     * BadRequestError with a full Java stack trace, or an empty body where avni.exception.in.response is off, so the
+     * super admin screen could not show why a release or save was refused. {message: ...} is what it reads.
+     */
+    @ExceptionHandler(BadRequestError.class)
+    public ResponseEntity<Object> badRequest(BadRequestError e) {
+        return ResponseEntity.badRequest().body(ReactAdminUtil.generateJsonError(e.getMessage()));
     }
 }

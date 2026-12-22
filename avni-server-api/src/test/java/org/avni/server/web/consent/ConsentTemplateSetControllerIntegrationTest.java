@@ -25,6 +25,9 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.*;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Sql(value = {"/tear-down.sql"}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 @Sql(value = {"/tear-down.sql"}, executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
@@ -49,6 +52,20 @@ public class ConsentTemplateSetControllerIntegrationTest extends AbstractControl
         organisationData = testDataSetupService.setupOrganisation();
         superAdmin = userRepository.getDefaultSuperAdmin();
         testWebContextService.setUser(superAdmin);
+    }
+
+    /**
+     * The super admin screen shows the server's reason for a refused release or save. It reads {message}; a stack
+     * trace (or an empty body where avni.exception.in.response is off) would hide it, and a set name containing
+     * " at " cut the message short.
+     */
+    @Test
+    public void aRefusalAnswersWithItsReason() throws Exception {
+        String uuid = controller.importSet(exported("notice at 2026", "ಹೆಸರು"), null).getString("uuid");
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/web/consentTemplateSet/" + uuid + "/release").param("version", "999"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("notice at 2026")));
     }
 
     @Test
