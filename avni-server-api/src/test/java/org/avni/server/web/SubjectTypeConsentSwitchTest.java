@@ -517,6 +517,20 @@ public class SubjectTypeConsentSwitchTest extends AbstractControllerIntegrationT
         assertEquals(true, saved.getSettings().get("displayPlannedEncounters"));
     }
 
+    @Test
+    public void unknownTypeInAppDesignerUpdateIsABadRequest() throws Exception {
+        for (JsonObject settings : List.of(consentOn(), new JsonObject())) {
+            storeSettings(settings);
+            Map<String, Object> page = appDesignerPage();
+            page.put("type", "Nonsense");
+
+            mockMvc.perform(put("/web/subjectType/" + operationalId()).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(page)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Nonsense is not a known type of subject type."));
+            assertEquals(Subject.Person, reload().getType());
+        }
+    }
+
     private Map<String, Object> appDesignerPage() throws Exception {
         String body = mockMvc.perform(get("/web/subjectType/" + operationalId())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         @SuppressWarnings("unchecked") Map<String, Object> page = mapper.readValue(body, Map.class);

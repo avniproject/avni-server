@@ -41,6 +41,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -245,6 +246,10 @@ public class SubjectTypeController implements RestControllerResourceProcessor<Su
             return ResponseEntity.badRequest().body(
                     ReactAdminUtil.generateJsonError("Can't save subjectType with empty type")
             );
+        }
+        if (Arrays.stream(Subject.values()).noneMatch(subject -> subject.name().equals(request.getType()))) {
+            return ResponseEntity.badRequest().body(ReactAdminUtil.generateJsonError(
+                    String.format("%s is not a known type of subject type.", request.getType())));
         }
         subjectTypeService.validateShouldSyncByLocation(request.getName(), request.getType(), request.isShouldSyncByLocation(), request.isVoided());
         SubjectType subjectType = operationalSubjectType.getSubjectType();
