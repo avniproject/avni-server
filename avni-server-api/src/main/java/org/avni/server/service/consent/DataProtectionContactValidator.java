@@ -1,15 +1,16 @@
 package org.avni.server.service.consent;
 
-import org.apache.commons.validator.routines.EmailValidator;
-import org.apache.commons.validator.routines.UrlValidator;
 import org.avni.server.application.OrganisationConfigSettingKey;
 import org.avni.server.domain.Locale;
 import org.avni.server.util.BadRequestError;
 import org.avni.server.util.PhoneNumberUtil;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * The rules for the organisation's data protection contact, kept in organisation config under
@@ -20,8 +21,23 @@ public final class DataProtectionContactValidator {
     public static final List<String> REQUIRED_FIELDS = List.of("publicName", "role", "name", "phone", "email", "staffTerm", "website");
     public static final List<String> TRANSLATABLE_FIELDS = List.of("publicName", "role", "staffTerm");
     private static final String TRANSLATIONS = "translations";
+    // Not commons-validator: the bundled 1.4.1 knows only the domain endings of 2015 and refuses .app or .health.
+    private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+$");
+    private static final Pattern HOST = Pattern.compile("^[^.\\s]+(\\.[^.\\s]+)+$");
 
     private DataProtectionContactValidator() {
+    }
+
+    private static boolean isWebAddress(String website) {
+        try {
+            URI uri = new URI(website);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            return ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                    && host != null && HOST.matcher(host).matches();
+        } catch (URISyntaxException e) {
+            return false;
+        }
     }
 
     /**
@@ -40,7 +56,7 @@ public final class DataProtectionContactValidator {
                 errors.add(field + " is required");
             }
             String email = text(map.get("email"));
-            if (email != null && !EmailValidator.getInstance().isValid(email)) {
+            if (email != null && !EMAIL.matcher(email).matches()) {
                 errors.add("email is not a valid email address");
             }
             String phone = text(map.get("phone"));
@@ -48,7 +64,7 @@ public final class DataProtectionContactValidator {
                 errors.add("phone is not a valid phone number");
             }
             String website = text(map.get("website"));
-            if (website != null && !new UrlValidator(new String[]{"http", "https"}).isValid(website)) {
+            if (website != null && !isWebAddress(website)) {
                 errors.add("website is not a valid web address");
             }
             validateTranslations(map.get(TRANSLATIONS), errors);

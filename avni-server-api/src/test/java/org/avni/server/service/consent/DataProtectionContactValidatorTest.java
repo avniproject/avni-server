@@ -84,6 +84,36 @@ public class DataProtectionContactValidatorTest {
         assertTrue(refusalOf(contact).contains("website is not a valid web address"));
     }
 
+    // The bundled commons-validator (1.4.1) knows only the domain endings of 2015, so .app and .health would be refused.
+    @Test
+    public void aWebsiteOrEmailOnANewerDomainEndingPasses() {
+        Map<String, Object> contact = completeContact();
+        contact.put("website", "https://abc.app");
+        contact.put("email", "dpo@abc.health");
+        DataProtectionContactValidator.validate(contact, "IN");
+        contact.put("website", "https://www.abc.health/privacy");
+        contact.put("email", "a@b.app");
+        DataProtectionContactValidator.validate(contact, "IN");
+    }
+
+    @Test
+    public void aWebsiteWithNoHostIsRefused() {
+        Map<String, Object> contact = completeContact();
+        contact.put("website", "https://");
+        assertTrue(refusalOf(contact).contains("website is not a valid web address"));
+        contact.put("website", "https://nodot");
+        assertTrue(refusalOf(contact).contains("website is not a valid web address"));
+    }
+
+    @Test
+    public void anEmailWithSpacesOrNoDomainEndingIsRefused() {
+        Map<String, Object> contact = completeContact();
+        contact.put("email", "dpo @example.org");
+        assertTrue(refusalOf(contact).contains("email is not a valid email address"));
+        contact.put("email", "dpo@example");
+        assertTrue(refusalOf(contact).contains("email is not a valid email address"));
+    }
+
     @Test
     public void aMalformedEmailIsRefused() {
         Map<String, Object> contact = completeContact();
