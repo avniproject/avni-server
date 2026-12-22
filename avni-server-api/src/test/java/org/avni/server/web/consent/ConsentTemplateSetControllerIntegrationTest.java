@@ -69,6 +69,19 @@ public class ConsentTemplateSetControllerIntegrationTest extends AbstractControl
     }
 
     @Test
+    public void aReleaseWithMissingWordingAnswersWithWhatIsMissing() throws Exception {
+        JsonObject set = exported("notice.v1", "ಹೆಸರು");
+        ((JsonObject) set.get("languages")).put("hi_IN", Map.of());
+        String uuid = controller.importSet(set, null).getString("uuid");
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/web/consentTemplateSet/" + uuid + "/release")
+                        .param("version", String.valueOf(version(uuid))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("can't be released")))
+                .andExpect(jsonPath("$.message", containsString("hi_IN has no wording for dataItems.NAME")));
+    }
+
+    @Test
     public void superAdminImportsReleasesAndCanNoLongerChangeTheSet() {
         String uuid = importAndRelease("notice.v1");
 
