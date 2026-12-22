@@ -26,6 +26,26 @@ import static org.mockito.Mockito.*;
 @PrepareForTest({UserContextHolder.class})
 @Transactional
 public class OrganisationConfigServiceTest {
+    // Saving the first export setting used to replace the whole settings with an empty object, losing the
+    // languages and the data protection contact.
+    @Test
+    public void savingTheFirstExportSettingKeepsTheSettings() {
+        OrganisationConfigRepository repository = mock(OrganisationConfigRepository.class);
+        OrganisationConfig organisationConfig = new OrganisationConfig();
+        JsonObject settings = new JsonObject()
+                .with(OrganisationConfigSettingKey.languages.name(), List.of("en"))
+                .with(DataProtectionContactValidator.KEY, new HashMap<>(Map.of("name", "A. Person")));
+        organisationConfig.setSettings(settings);
+        when(repository.findAllByIsVoidedFalse()).thenReturn(List.of(organisationConfig));
+        OrganisationConfigService service = new OrganisationConfigService(repository, null, null, null, null);
+
+        service.saveNewExportSettings("monthly", new JsonObject().with("format", "csv"));
+
+        assertEquals(List.of("en"), organisationConfig.getSettings().get(OrganisationConfigSettingKey.languages.name()));
+        assertTrue(organisationConfig.getSettings().containsKey(DataProtectionContactValidator.KEY));
+        assertTrue(organisationConfig.getExportSettings().containsKey("monthly"));
+    }
+
     @Test
     public void shouldRetrieveOptionalObjectFromOrganisationSettings() {
         OrganisationConfigRepository organisationRepository = mock(OrganisationConfigRepository.class);

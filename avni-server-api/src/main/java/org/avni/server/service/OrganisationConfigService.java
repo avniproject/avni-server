@@ -515,7 +515,7 @@ public class OrganisationConfigService implements NonScopeAwareService {
         JsonObject savedSettings = organisationConfig.getExportSettings();
         if (savedSettings == null) {
             savedSettings = new JsonObject();
-            organisationConfig.setSettings(savedSettings);
+            organisationConfig.setExportSettings(savedSettings);
         }
         return savedSettings;
     }
