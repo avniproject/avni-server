@@ -20,6 +20,7 @@ import org.avni.server.domain.accessControl.PrivilegeType;
 import org.avni.server.domain.util.EntityUtil;
 import org.avni.server.service.*;
 import org.avni.server.service.accessControl.AccessControlService;
+import org.avni.server.service.consent.SubjectTypeConsentService;
 import org.avni.server.service.consent.SubjectTypeConsentSettings;
 import org.avni.server.util.ReactAdminUtil;
 import org.avni.server.web.request.GroupRoleContract;
@@ -244,6 +245,13 @@ public class SubjectTypeController implements RestControllerResourceProcessor<Su
         }
         subjectTypeService.validateShouldSyncByLocation(request.getName(), request.getType(), request.isShouldSyncByLocation(), request.isVoided());
         SubjectType subjectType = operationalSubjectType.getSubjectType();
+        // Consent applies only to Person and Individual subject types (avniproject/avni-server#1145). A bundle upload
+        // keeps the stored switch silently instead, so a bundle is never refused half way.
+        if (SubjectTypeConsentSettings.isConsentRequired(subjectType.getSettings())
+                && !SubjectTypeConsentService.CONSENT_SUBJECT_TYPES.contains(Subject.valueOf(request.getType()))) {
+            return ResponseEntity.badRequest().body(ReactAdminUtil.generateJsonError(
+                    String.format("Switch consent off before changing %s to %s.", subjectType.getName(), request.getType())));
+        }
         boolean wasAttendanceEnabled = subjectType.isAttendanceEnabled();
         boolean requestedIsGroup = Subject.Group.toString().equals(request.getType()) || Subject.Household.toString().equals(request.getType());
         boolean requestedIsHousehold = Subject.Household.toString().equals(request.getType());

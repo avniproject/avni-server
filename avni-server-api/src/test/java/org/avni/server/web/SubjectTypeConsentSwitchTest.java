@@ -403,6 +403,39 @@ public class SubjectTypeConsentSwitchTest extends AbstractControllerIntegrationT
         throw new AssertionError(name + " not in the bundle");
     }
 
+    // Conductor decision 9(a): App Designer cannot change a subject type with consent on away from Person or Individual
+
+    @Test
+    public void typeChangeAwayFromPersonWhileConsentOnIsRefused() throws Exception {
+        storeSettings(consentOn());
+        for (String type : List.of("Household", "Group", "User")) {
+            Map<String, Object> page = appDesignerPage();
+            page.put("type", type);
+            page.put("groupRoles", List.of());
+
+            mockMvc.perform(put("/web/subjectType/" + operationalId()).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(page)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Switch consent off before changing Person to " + type + "."));
+            assertEquals(Subject.Person, reload().getType());
+        }
+    }
+
+    @Test
+    public void typeChangeBetweenPersonAndIndividualOrWithConsentOffIsAllowed() throws Exception {
+        storeSettings(consentOn());
+        Map<String, Object> page = appDesignerPage();
+        page.put("type", "Individual");
+        saveAppDesignerPage(page);
+        assertEquals(Subject.Individual, reload().getType());
+
+        storeSettings(new JsonObject().with("consentRequired", false).with("consentSwitchedOnDateTime", D));
+        page = appDesignerPage();
+        page.put("type", "Group");
+        page.put("groupRoles", List.of());
+        saveAppDesignerPage(page);
+        assertEquals(Subject.Group, reload().getType());
+    }
+
     private Map<String, Object> appDesignerPage() throws Exception {
         String body = mockMvc.perform(get("/web/subjectType/" + operationalId())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         @SuppressWarnings("unchecked") Map<String, Object> page = mapper.readValue(body, Map.class);

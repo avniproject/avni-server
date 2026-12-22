@@ -30,6 +30,10 @@ public final class SubjectTypeConsentSettings {
         return kept;
     }
 
+    public static boolean isConsentRequired(JsonObject settings) {
+        return settings != null && Boolean.TRUE.equals(settings.get(SubjectTypeSettingKey.consentRequired.name()));
+    }
+
     public static JsonObject withoutConsentKeys(JsonObject settings) {
         if (settings == null) return null;
         JsonObject copy = new JsonObject(settings);
