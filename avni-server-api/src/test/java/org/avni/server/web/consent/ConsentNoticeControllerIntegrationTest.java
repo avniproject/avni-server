@@ -81,6 +81,8 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
     private UserGroupRepository userGroupRepository;
     @Autowired
     private TestWebContextService testWebContextService;
+    @Autowired
+    private org.avni.server.service.OrganisationService organisationService;
 
     private TestDataSetupService.TestOrganisationData organisationData;
     private SubjectType subjectType;
@@ -380,6 +382,76 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
         assertEquals("draft", versionRow(forBundle.getUuid()).get("status"));
         assertEquals(versionRow(first.getConsentNoticeVersion().getUuid()).get("id"), versionRow(forBundle.getUuid()).get("cloned_from_id"));
         assertEquals(forBundle.getUuid(), service.draftForBundle(subjectType).getUuid());
+    }
+
+    @Test
+    public void organisationResetWorksWithPublishedNotices() {
+        PublishedConsentNotice first = publishFirst();
+        service.publish(cloneOf(first).getUuid(), "2026.2.0", false);
+        cloneOf(liveNotice());
+
+        resetMetadataOf(organisationData.getOrganisationId());
+
+        assertNoNoticesLeftFor(organisationData.getOrganisationId());
+        assertEquals("released", jdbcTemplate.queryForObject("select status from public.consent_template_set where id = ?", String.class, templateSet.getId()));
+    }
+
+    /**
+     * A child organisation's metadata delete runs each repository's batch delete under the child's login (the parent
+     * branch of OrganisationService.deleteMetadata), notices first. This runs exactly those two deletes, with notices
+     * in both the child and its parent: the child's go, the parent's stay. The whole child reset is not run here: on
+     * 19.0 @ 3f0e7faac it fails on group_dashboard and dashboard_filter even with no notices, before and after this card.
+     */
+    @Test
+    public void aChildOrganisationsNoticeDeletesTakeOnlyItsOwnNotices() {
+        TestDataSetupService.TestOrganisationData parent = testDataSetupService.setupOrganisation("noticeparent");
+        asAdmin(parent);
+        SubjectType parentPerson = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity().setName("Person").build());
+        testConsentNoticeService.giveContact(organisationRepository.findOne(parent.getOrganisationId()));
+        service.publish(service.createDraft(parentPerson.getUuid()).getUuid(), "2026.1.0", true);
+        setUser(userRepository.getDefaultSuperAdmin());
+        jdbcTemplate.update("update public.organisation set parent_organisation_id = ? where id = ?", parent.getOrganisationId(), organisationData.getOrganisationId());
+        PublishedConsentNotice first = publishFirst();
+        service.publish(cloneOf(first).getUuid(), "2026.2.0", false);
+        cloneOf(liveNotice());
+
+        asAdmin();
+        publishedRepository.deleteAllInBatch();
+        versionRepository.deleteAllInBatch();
+
+        assertNoNoticesLeftFor(organisationData.getOrganisationId(), false);
+        assertEquals(Integer.valueOf(1), jdbcTemplate.queryForObject("select count(*)::int from public.published_consent_notice where organisation_id = ?", Integer.class, parent.getOrganisationId()));
+        assertEquals(Integer.valueOf(1), jdbcTemplate.queryForObject("select count(*)::int from public.consent_notice_version where organisation_id = ?", Integer.class, parent.getOrganisationId()));
+    }
+
+    private PublishedConsentNotice liveNotice() {
+        String liveUuid = jdbcTemplate.queryForObject("select v.uuid from public.published_consent_notice n join public.consent_notice_version v on v.id = n.consent_notice_version_id where n.status = 'live' and n.organisation_id = ?",
+                String.class, organisationData.getOrganisationId());
+        PublishedConsentNotice notice = new PublishedConsentNotice();
+        notice.setConsentNoticeVersion(service.get(liveUuid));
+        return notice;
+    }
+
+    /**
+     * As ImplementationController's delete does: transaction data first, then metadata, as the organisation's admin.
+     */
+    private void resetMetadataOf(Long organisationId) {
+        asAdmin();
+        org.avni.server.domain.Organisation organisation = organisationRepository.findOne(organisationId);
+        organisationService.deleteTransactionalData(organisation);
+        organisationService.deleteMetadata(organisation);
+    }
+
+    private void assertNoNoticesLeftFor(Long organisationId) {
+        assertNoNoticesLeftFor(organisationId, true);
+    }
+
+    private void assertNoNoticesLeftFor(Long organisationId, boolean subjectTypesToo) {
+        setUser(userRepository.getDefaultSuperAdmin());
+        assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from public.published_consent_notice where organisation_id = ?", Integer.class, organisationId));
+        assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from public.consent_notice_version where organisation_id = ?", Integer.class, organisationId));
+        if (subjectTypesToo)
+            assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from public.subject_type where organisation_id = ?", Integer.class, organisationId));
     }
 
     // ---- the web routes ----

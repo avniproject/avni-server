@@ -13,6 +13,8 @@ import org.avni.server.application.Form;
 import org.avni.server.application.FormMapping;
 import org.avni.server.dao.*;
 import org.avni.server.dao.application.*;
+import org.avni.server.dao.consent.ConsentNoticeVersionRepository;
+import org.avni.server.dao.consent.PublishedConsentNoticeRepository;
 import org.avni.server.dao.externalSystem.ExternalSystemConfigRepository;
 import org.avni.server.dao.individualRelationship.*;
 import org.avni.server.dao.program.SubjectProgramEligibilityRepository;
@@ -191,6 +193,8 @@ public class OrganisationService {
     private final CatchmentService catchmentService;
     private final CustomCardConfigRepository customCardConfigRepository;
     private final DownloadableContentRepository downloadableContentRepository;
+    private final PublishedConsentNoticeRepository publishedConsentNoticeRepository;
+    private final ConsentNoticeVersionRepository consentNoticeVersionRepository;
     private final ModelKeyRepository modelKeyRepository;
     private final OrgStorageCredentialRepository orgStorageCredentialRepository;
 
@@ -291,7 +295,8 @@ public class OrganisationService {
                                DashboardMapper dashboardMapper,
                                GroupDashboardService groupDashboardService, CustomQueryService customQueryService, StorageManagementConfigRepository storageManagementConfigRepository, LocationService locationService, CatchmentService catchmentService, CustomCardConfigRepository customCardConfigRepository, DownloadableContentRepository downloadableContentRepository, ModelKeyRepository modelKeyRepository, OrgStorageCredentialRepository orgStorageCredentialRepository,
                                CalendarRepository calendarRepository, CalendarDateMarkerRepository calendarDateMarkerRepository, AttendanceTypeRepository attendanceTypeRepository,
-                               SessionRepository sessionRepository, AttendanceRecordRepository attendanceRecordRepository) {
+                               SessionRepository sessionRepository, AttendanceRecordRepository attendanceRecordRepository,
+                               PublishedConsentNoticeRepository publishedConsentNoticeRepository, ConsentNoticeVersionRepository consentNoticeVersionRepository) {
         this.formRepository = formRepository;
         this.addressLevelTypeRepository = addressLevelTypeRepository;
         this.locationRepository = locationRepository;
@@ -395,6 +400,8 @@ public class OrganisationService {
         this.catchmentService = catchmentService;
         this.customCardConfigRepository = customCardConfigRepository;
         this.downloadableContentRepository = downloadableContentRepository;
+        this.publishedConsentNoticeRepository = publishedConsentNoticeRepository;
+        this.consentNoticeVersionRepository = consentNoticeVersionRepository;
         this.modelKeyRepository = modelKeyRepository;
         this.orgStorageCredentialRepository = orgStorageCredentialRepository;
         this.calendarRepository = calendarRepository;
@@ -528,6 +535,8 @@ public class OrganisationService {
                 programRepository,
                 attendanceTypeRepository,
                 operationalSubjectTypeRepository,
+                publishedConsentNoticeRepository,
+                consentNoticeVersionRepository,
                 subjectTypeRepository,
                 videoRepository,
                 dashboardSectionCardMappingRepository,
@@ -577,6 +586,8 @@ public class OrganisationService {
                 "program",
                 "attendance_type",
                 "operational_subject_type",
+                "published_consent_notice",
+                "consent_notice_version",
                 "subject_type",
                 "video",
                 "dashboard_section_card_mapping",

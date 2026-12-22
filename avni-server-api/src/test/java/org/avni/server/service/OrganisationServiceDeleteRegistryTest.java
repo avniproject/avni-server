@@ -1,6 +1,9 @@
 package org.avni.server.service;
 
 import org.avni.server.dao.DownloadableContentRepository;
+import org.avni.server.dao.SubjectTypeRepository;
+import org.avni.server.dao.consent.ConsentNoticeVersionRepository;
+import org.avni.server.dao.consent.PublishedConsentNoticeRepository;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -82,6 +85,41 @@ public class OrganisationServiceDeleteRegistryTest {
 
         assertTrue("DownloadableContentRepository must be in getMetadataJpaRepositories() (org delete/reset coverage)",
                 Arrays.asList(repositories).contains(downloadableContentRepository));
+    }
+
+    @Test
+    public void metadataJpaTableListDeletesNoticesBeforeSubjectTypes() throws Exception {
+        List<String> list = invokeTableList("getMetadataJpaTableList");
+        assertTrue("published_consent_notice must be in the metadata table list", list.contains("published_consent_notice"));
+        assertTrue("published_consent_notice must be deleted before consent_notice_version (FK consent_notice_version_id)",
+                list.indexOf("published_consent_notice") < list.indexOf("consent_notice_version"));
+        assertTrue("consent_notice_version must be deleted before subject_type (FK subject_type_id)",
+                list.indexOf("consent_notice_version") < list.indexOf("subject_type"));
+    }
+
+    @Test
+    public void metadataJpaRepositoriesDeleteNoticesBeforeSubjectTypes() throws Exception {
+        PublishedConsentNoticeRepository published = Mockito.mock(PublishedConsentNoticeRepository.class);
+        ConsentNoticeVersionRepository versions = Mockito.mock(ConsentNoticeVersionRepository.class);
+        SubjectTypeRepository subjectTypes = Mockito.mock(SubjectTypeRepository.class);
+        OrganisationService svc = Mockito.mock(OrganisationService.class, Mockito.CALLS_REAL_METHODS);
+        setField(svc, "publishedConsentNoticeRepository", published);
+        setField(svc, "consentNoticeVersionRepository", versions);
+        setField(svc, "subjectTypeRepository", subjectTypes);
+
+        Method m = OrganisationService.class.getDeclaredMethod("getMetadataJpaRepositories");
+        m.setAccessible(true);
+        List<JpaRepository> repositories = Arrays.asList((JpaRepository[]) m.invoke(svc));
+
+        assertTrue("PublishedConsentNoticeRepository must be in getMetadataJpaRepositories()", repositories.contains(published));
+        assertTrue(repositories.indexOf(published) < repositories.indexOf(versions));
+        assertTrue(repositories.indexOf(versions) < repositories.indexOf(subjectTypes));
+    }
+
+    private static void setField(Object target, String name, Object value) throws Exception {
+        Field field = OrganisationService.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(target, value);
     }
 
     @SuppressWarnings("unchecked")
