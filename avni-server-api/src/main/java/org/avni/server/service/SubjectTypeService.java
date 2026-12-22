@@ -1,5 +1,6 @@
 package org.avni.server.service;
 
+import org.avni.server.service.consent.SubjectTypeConsentSettings;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 import org.avni.server.application.Subject;
@@ -140,7 +141,9 @@ public class SubjectTypeService implements NonScopeAwareService {
         subjectType.setSyncRegistrationConcept2(subjectTypeRequest.getSyncRegistrationConcept2());
         subjectType.setSyncRegistrationConcept2Usable(subjectTypeRequest.getSyncRegistrationConcept2Usable());
         subjectType.setNameHelpText(subjectTypeRequest.getNameHelpText());
-        subjectType.setSettings(subjectTypeRequest.getSettings() != null ? subjectTypeRequest.getSettings() : getDefaultSettings());
+        // The bulk save, a bundle upload and a template apply never change the consent switch (avniproject/avni-server#1145).
+        JsonObject incomingSettings = subjectTypeRequest.getSettings() != null ? subjectTypeRequest.getSettings() : getDefaultSettings();
+        subjectType.setSettings(SubjectTypeConsentSettings.keepStoredConsentKeys(incomingSettings, isSubjectTypeNotPresentInDB ? null : subjectType.getSettings()));
         subjectType.setAttendanceEnabled(subjectTypeRequest.isAttendanceEnabled());
         subjectType = subjectTypeRepository.save(subjectType);
         if (!skipAttendanceSeed) {

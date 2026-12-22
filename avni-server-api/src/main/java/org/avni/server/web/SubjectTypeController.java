@@ -20,6 +20,7 @@ import org.avni.server.domain.accessControl.PrivilegeType;
 import org.avni.server.domain.util.EntityUtil;
 import org.avni.server.service.*;
 import org.avni.server.service.accessControl.AccessControlService;
+import org.avni.server.service.consent.SubjectTypeConsentSettings;
 import org.avni.server.util.ReactAdminUtil;
 import org.avni.server.web.request.GroupRoleContract;
 import org.avni.server.web.request.SubjectTypeContract;
@@ -203,7 +204,10 @@ public class SubjectTypeController implements RestControllerResourceProcessor<Su
         subjectType.setSyncRegistrationConcept2(request.getSyncRegistrationConcept2());
         subjectType.setNameHelpText(request.getNameHelpText());
         subjectTypeService.validateRemovalReasonConceptSetting(request.getSettings());
-        subjectType.setSettings(request.getSettings() != null ? request.getSettings() : subjectTypeService.getDefaultSettings());
+        // App Designer's page never changes the consent switch; a page opened before the switch keeps it as stored
+        // (avniproject/avni-server#1145).
+        JsonObject incomingSettings = request.getSettings() != null ? request.getSettings() : subjectTypeService.getDefaultSettings();
+        subjectType.setSettings(SubjectTypeConsentSettings.keepStoredConsentKeys(incomingSettings, subjectType.getId() == null ? null : subjectType.getSettings()));
         if (request.isAttendanceEnabled() != null) {
             subjectType.setAttendanceEnabled(request.isAttendanceEnabled());
         }
