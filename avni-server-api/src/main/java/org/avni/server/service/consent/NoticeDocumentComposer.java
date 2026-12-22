@@ -22,6 +22,8 @@ import java.util.*;
  */
 @Service
 public class NoticeDocumentComposer {
+    public static final String LAW_KEY = "notice.law";
+
     private final ConsentNoticeTreeService treeService;
     private final ConsentTemplateSetLanguageRepository languageRepository;
     private final OrganisationConfigService organisationConfigService;
@@ -113,10 +115,34 @@ public class NoticeDocumentComposer {
             sections.add(contactSection);
             if (values.get("label") != null) sections.add(section(null, List.of(wording.render("notice.version", values)), List.of()));
 
-            String versionLine = values.get("label") == null ? "Draft" : "Version " + values.get("label");
-            List<NoticeSection> withdrawalSections = List.of(section("Withdrawing consent", List.of(versionLine), List.of()));
+            List<NoticeSection> withdrawalSections = List.of(
+                    section(wording.text("withdrawalNotice.heading"), List.of(
+                            wording.render("withdrawalNotice.stops", values),
+                            retention,
+                            wording.render("withdrawalNotice.notAffected", values),
+                            wording.render("withdrawalNotice.consentAgain", values),
+                            wording.render("withdrawalNotice.complaints", values)), List.of()),
+                    contactSection);
 
+            checkLawSentence(retention, sections, withdrawalSections);
             return NoticeDocument.of(sections, withdrawalSections);
+        }
+
+        /**
+         * The notice and the withdrawal notice must each say that a law may require keeping information longer. A set
+         * with a {@value #LAW_KEY} text must have it inside the retention sentence; notice.v1 has none and writes the
+         * clause into every retention sentence, so there the retention sentence itself must be in both.
+         */
+        private void checkLawSentence(String retention, List<NoticeSection> sections, List<NoticeSection> withdrawalSections) {
+            String law = wording.optionalText(LAW_KEY).map(text -> wording.render(LAW_KEY, values)).orElse(retention);
+            if (law.isBlank() || !retention.contains(law) || !says(sections, law) || !says(withdrawalSections, law))
+                throw new BadRequestError("Avni's wording set %s (%s) doesn't say that a law may require keeping information longer: " +
+                        "its retention sentence for %s %s must include %s", wording.setName(), locale,
+                        version.getRetentionTrigger(), version.getRetentionUnit(), wording.optionalText(LAW_KEY).isPresent() ? LAW_KEY : "it");
+        }
+
+        private static boolean says(List<NoticeSection> sections, String text) {
+            return sections.stream().anyMatch(section -> section.paragraphs().stream().anyMatch(paragraph -> paragraph.contains(text)));
         }
 
         private String effect() {

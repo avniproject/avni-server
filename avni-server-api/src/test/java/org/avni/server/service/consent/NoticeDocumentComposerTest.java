@@ -296,6 +296,219 @@ public class NoticeDocumentComposerTest {
         assertEquals("The data protection contact is missing: email", error.getMessage());
     }
 
+    @Test
+    public void withdrawalNoticeSaysWhatStopsWhatIsKeptWhatIsUnaffectedHowToConsentAgainAndHowToComplain() {
+        NoticeDocument document = compose(tree());
+
+        assertEquals(Arrays.asList("Withdrawing your consent", "Contact"), document.withdrawalSections().stream().map(NoticeSection::heading).toList());
+        assertEquals(List.of(
+                "If you withdraw, we will stop collecting new information and stop the services that need it.",
+                "We keep your information for 5 years after your last visit. After that we delete it, unless a law requires us to keep it longer.",
+                "Care you have already received, and anything we did with your information before you withdrew, is not affected.",
+                "You can give your consent again at any time.",
+                "If you have a complaint, contact us first. If you are not happy with our reply, you can complain to the Data Protection Board of India."),
+                document.withdrawalSections().get(0).paragraphs());
+        assertEquals("what is kept is the notice's own retention sentence",
+                section(document, "How long we keep it").paragraphs().get(0), document.withdrawalSections().get(0).paragraphs().get(1));
+        assertEquals(section(document, "Contact"), document.withdrawalSections().get(1));
+    }
+
+    @Test
+    public void theWithdrawalNoticeUsesTheOptionLabelInAnOlderSet() {
+        english.remove("withdrawalEffectPhrase.STOP_NEW_AND_SERVICES");
+        ConsentNoticeTree tree = tree();
+
+        assertEquals("If you withdraw, we will Stop collecting new information and stop the services that need it.",
+                compose(tree).withdrawalSections().get(0).paragraphs().get(0));
+    }
+
+    @Test
+    public void theLawSentenceAlwaysAppearsInBothParts() {
+        for (String trigger : List.of("LAST_VISIT", "PROGRAMME_EXIT", "REGISTRATION", "PROJECT_END")) {
+            for (String unit : List.of("MONTHS", "YEARS")) {
+                ConsentNoticeTree tree = tree();
+                tree.version().setRetentionTrigger(trigger);
+                tree.version().setRetentionUnit(unit);
+                tree.version().setRetentionCount(24);
+
+                NoticeDocument document = compose(tree);
+
+                String law = "unless a law requires us to keep it longer.";
+                assertTrue(trigger + " " + unit, section(document, "How long we keep it").paragraphs().get(0).endsWith(law));
+                assertTrue(trigger + " " + unit, document.withdrawalSections().get(0).paragraphs().get(1).endsWith(law));
+            }
+        }
+    }
+
+    @Test
+    public void aRetentionSentenceWithoutTheSetsLawSentenceIsRefused() {
+        english.put("notice.law", "unless a law requires us to keep it longer");
+        compose(tree());
+
+        english.put("retentionSentence.LAST_VISIT.YEARS", "We keep your information for {{count}} years after your last visit.");
+        BadRequestError error = assertThrows(BadRequestError.class, () -> compose(tree()));
+
+        assertEquals("Avni's wording set notice.v1 (en) doesn't say that a law may require keeping information longer: " +
+                "its retention sentence for LAST_VISIT YEARS must include notice.law", error.getMessage());
+    }
+
+    @Test
+    public void aRetentionTheSetHasNoSentenceForIsRefusedNamingTheKey() {
+        ConsentNoticeTree tree = tree();
+        tree.version().setRetentionUnit("WEEKS");
+
+        BadRequestError error = assertThrows(BadRequestError.class, () -> compose(tree));
+
+        assertEquals("Avni's wording set notice.v1 has no en text for retentionSentence.LAST_VISIT.WEEKS", error.getMessage());
+    }
+
+    @Test
+    public void everyDocumentIsPlainText() {
+        NoticeDocument document = compose(tree());
+        List<NoticeSection> all = new ArrayList<>(document.sections());
+        all.addAll(document.withdrawalSections());
+        for (NoticeSection section : all) {
+            assertNotNull(section.paragraphs());
+            assertNotNull(section.items());
+            List<String> texts = new ArrayList<>(section.paragraphs());
+            texts.addAll(section.items());
+            if (section.heading() != null) texts.add(section.heading());
+            for (String text : texts) {
+                assertFalse(text, text.matches("(?s).*<[A-Za-z/].*"));
+                assertFalse(text, text.contains("**"));
+                assertFalse(text, text.startsWith("#"));
+                assertFalse(text, text.matches("(?s).*\\[[^\\]]*\\]\\(.*"));
+                assertFalse(text, text.contains("{{"));
+                assertFalse(text, text.contains("}}"));
+            }
+        }
+    }
+
+    @Test
+    public void documentJsonIsWhatThePhoneReads() {
+        JsonObject json = compose(tree()).toJson();
+
+        assertEquals(List.of("hash", "sections", "withdrawalSections"), json.keySet().stream().sorted().toList());
+        Map<?, ?> first = (Map<?, ?>) ((List<?>) json.get("sections")).get(0);
+        assertEquals(List.of("heading", "items", "paragraphs"), first.keySet().stream().map(String::valueOf).sorted().toList());
+    }
+
+    @Test
+    public void sameInputGivesTheSameTextAndHash() {
+        NoticeDocument first = compose(tree());
+        NoticeDocument second = compose(tree());
+
+        assertEquals(first, second);
+        assertEquals(first.hash(), second.hash());
+        assertTrue(first.hash(), first.hash().matches("^[0-9a-f]{64}$"));
+    }
+
+    @Test
+    public void sameDraftInTwoOrganisationsGivesTheSameTextAndHash() {
+        NoticeDocument ours = compose(tree(1L, 100L, "version-1"));
+        NoticeDocument theirs = compose(tree(2L, 900L, "version-9"));
+
+        assertEquals(ours.toJson(), theirs.toJson());
+        assertEquals(ours.hash(), theirs.hash());
+    }
+
+    @Test
+    public void hashChangesWhenOneWordChanges() {
+        NoticeDocument before = compose(tree());
+        ConsentNoticeTree tree = tree();
+        tree.recipients().get(0).setNames("District hospitals");
+
+        assertNotEquals(before.hash(), compose(tree).hash());
+    }
+
+    @Test
+    public void otherLanguageUsesTheOrganisationsTranslations() {
+        hindiWording();
+        Translation translation = new Translation();
+        translation.setLanguage(Locale.hi_IN);
+        translation.setTranslationJson(new JsonObject(Map.of("Person", "व्यक्ति", "Pregnancy", "गर्भावस्था")));
+        when(translationRepository.findByOrganisationIdAndLanguage(ORG_ID, Locale.hi_IN)).thenReturn(translation);
+        ConsentNoticeTree tree = hindiTree();
+        when(treeService.read(tree.version())).thenReturn(tree);
+
+        NoticeDocument document = composer.compose(tree.version(), LABEL, Locale.hi_IN);
+
+        assertEquals("हि Before we register you", document.sections().get(0).heading());
+        assertEquals("हि आशा ट्रस्ट is asking for your permission to collect and use your personal information. Please listen carefully. You can say no.",
+                document.sections().get(0).paragraphs().get(0));
+        NoticeSection referral = section(document, "रेफ़रल");
+        assertEquals("हम आपको ज़िला अस्पताल भेज सकते हैं।", referral.paragraphs().get(1));
+        assertEquals("हि This covers: गर्भावस्था.", referral.paragraphs().get(2));
+        assertTrue(section(document, "जांच").paragraphs().contains("हि Information: हि Full name; हि Age or date of birth; हि Phone number; राशन की दुकान"));
+        assertTrue(section(document, "हि Withdrawing consent").paragraphs().get(0).contains("हि tell your आशा"));
+        assertEquals(List.of("हि Notice version 2026.1.0 · व्यक्ति · आशा ट्रस्ट"), document.sections().get(document.sections().size() - 1).paragraphs());
+        assertEquals(List.of("आशा ट्रस्ट", "Ravi Kumar", "डेटा सुरक्षा अधिकारी", "+919876543210", "dpo@ashatrust.org", "https://ashatrust.org"),
+                section(document, "हि Contact").items());
+    }
+
+    @Test
+    public void otherLanguageWithoutATranslationIsRefusedNamingIt() {
+        hindiWording();
+        ConsentNoticeTree tree = hindiTree();
+        tree.purposes().get(1).setTranslations(hindi("detail", "हम आपको ज़िला अस्पताल भेज सकते हैं।", "We may refer you to the district hospital."));
+        when(treeService.read(tree.version())).thenReturn(tree);
+
+        BadRequestError error = assertThrows(BadRequestError.class, () -> composer.compose(tree.version(), LABEL, Locale.hi_IN));
+
+        assertEquals("The notice has no hi_IN text for purpose \"Referral and follow-up\" name", error.getMessage());
+    }
+
+    @Test
+    public void otherLanguageWithoutTheContactsTranslationIsRefusedNamingIt() {
+        hindiWording();
+        ConsentNoticeTree tree = hindiTree();
+        when(treeService.read(tree.version())).thenReturn(tree);
+        when(organisationConfigService.getDataProtectionContact(any(Long.class))).thenReturn(contact());
+
+        BadRequestError error = assertThrows(BadRequestError.class, () -> composer.compose(tree.version(), LABEL, Locale.hi_IN));
+
+        assertEquals("The notice has no hi_IN text for the data protection contact publicName", error.getMessage());
+    }
+
+    /**
+     * Hindi wording that is notice.v1's English marked "हि ", the blanks kept, with Hindi's own list words.
+     */
+    private void hindiWording() {
+        JsonObject hindi = new JsonObject();
+        english.forEach((key, value) -> hindi.put(key, value instanceof String text ? "हि " + text : value));
+        hindi.put("list.separator", "; ");
+        hindi.put("list.join.or", "{{first}} या {{last}}");
+        whenWording(Locale.hi_IN, hindi);
+        Map<String, Object> contact = contact();
+        contact.put("translations", Map.of("hi_IN", Map.of(
+                "publicName", hindiText("आशा ट्रस्ट", "Asha Trust"),
+                "role", hindiText("डेटा सुरक्षा अधिकारी", "Data Protection Officer"),
+                "staffTerm", hindiText("आशा", "ASHA"))));
+        when(organisationConfigService.getDataProtectionContact(any(Long.class))).thenReturn(contact);
+    }
+
+    private ConsentNoticeTree hindiTree() {
+        ConsentNoticeTree tree = tree();
+        tree.purposes().get(0).setTranslations(hindi("name", "जांच", "Screening and early detection"));
+        JsonObject referral = hindi("name", "रेफ़रल", "Referral and follow-up");
+        ((Map<String, Object>) referral.get("hi_IN")).put("detail", hindiText("हम आपको ज़िला अस्पताल भेज सकते हैं।", "We may refer you to the district hospital."));
+        tree.purposes().get(1).setTranslations(referral);
+        tree.recipients().get(0).setTranslations(hindi("names", "ज़िला अस्पताल", "District hospital"));
+        tree.recipients().get(1).setTranslations(hindi("names", "स्वास्थ्य विभाग", "Health Department"));
+        tree.orgDataItemsByUuid().get("item-1").setTranslations(hindi("name", "राशन की दुकान", "Ration shop visits"));
+        return tree;
+    }
+
+    private static JsonObject hindi(String field, String text, String source) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put(field, hindiText(text, source));
+        return new JsonObject().with("hi_IN", fields);
+    }
+
+    private static Map<String, Object> hindiText(String text, String source) {
+        return Map.of("text", text, "source", source);
+    }
+
     NoticeDocument compose(ConsentNoticeTree tree) {
         when(treeService.read(tree.version())).thenReturn(tree);
         return composer.compose(tree.version(), LABEL, Locale.en);
