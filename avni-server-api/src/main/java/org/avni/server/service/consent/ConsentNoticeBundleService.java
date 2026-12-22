@@ -65,14 +65,17 @@ public class ConsentNoticeBundleService {
      */
     @Transactional
     public void saveDataItemsFromBundle(ConsentPersonalDataItemContract[] items) {
+        // Every export writes this file, as [] when empty: an ordinary upload needs neither the privilege nor the wording
+        if (items == null || items.length == 0) return;
         accessControlService.checkPrivilege(PrivilegeType.EditConsentNotice);
         Long organisationId = organisationId();
-        Set<String> groups = templateSetService.catalogue(templateSetService.getLatestReleased()).dataItemGroups();
+        Set<String> groups = null;
         for (ConsentPersonalDataItemContract incoming : items) {
             boolean voided = Boolean.TRUE.equals(incoming.voided());
             ConsentPersonalDataItem item = dataItemRepository.findByUuidAndOrganisationId(incoming.uuid(), organisationId);
             if (item == null && voided) continue;
             if (item != null && item.isVoided() && voided) continue;
+            if (groups == null) groups = templateSetService.catalogue(templateSetService.getLatestReleased()).dataItemGroups();
             if (!groups.contains(incoming.groupCode()))
                 throw new BadRequestError("Personal data item %s: %s is not a data item group in Avni's wording set", incoming.name(), incoming.groupCode());
             String name = ConsentNoticeTreeChecks.nameBeforeVoiding(incoming.name()).trim();
@@ -113,6 +116,7 @@ public class ConsentNoticeBundleService {
      */
     @Transactional
     public void saveElementsFromBundle(ConsentNoticeTreeContract[] entries) {
+        if (entries == null || entries.length == 0) return;
         accessControlService.checkPrivilege(PrivilegeType.EditConsentNotice);
         Long organisationId = organisationId();
         for (ConsentNoticeTreeContract entry : entries) {

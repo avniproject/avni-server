@@ -222,6 +222,29 @@ public class ConsentNoticeBundleTest extends AbstractControllerIntegrationTest {
     }
 
     /**
+     * Every export writes both notice files, as [] when the organisation has none. An ordinary upload of those empty
+     * files needs neither Edit consent notice nor Avni's notice wording on the server, and changes nothing.
+     */
+    @Test
+    public void emptyNoticeFilesNeedNoPrivilegeAndNoWordingAndChangeNothing() throws Exception {
+        asAdmin(a);
+        Map<String, String> bundle = export(a);
+        assertEquals("[]", bundle.get("consentPersonalDataItems.json").replaceAll("\\s", ""));
+        assertEquals("[]", bundle.get("consentNoticeElements.json").replaceAll("\\s", ""));
+        TestDataSetupService.TestOrganisationData c = destination();
+        setUser(userRepository.getDefaultSuperAdmin());
+        jdbcTemplate.execute("truncate consent_template_set_language, consent_template_set cascade");
+        setUser(c.getUser2());
+
+        upload(bundle);
+        asAdmin(c);
+        upload(bundle);
+
+        setUser(userRepository.getDefaultSuperAdmin());
+        assertTrue(everyNoticeRow(c).isEmpty());
+    }
+
+    /**
      * Testing Gotcha 2, adapted: the destination's draft is on a later set that retires a code the bundle carries. It
      * merges; the warning goes to the server log (Q4).
      */
