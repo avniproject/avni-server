@@ -1,0 +1,38 @@
+package org.avni.server.service.consent;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * A notice as it is compared: plain values, no entities. Retention is a count and a unit (MONTHS or YEARS) with a
+ * trigger; a null count means no limit is set. Elements are matched by uuid, which a clone keeps.
+ */
+public record NoticeSnapshot(String templateSetUuid,
+                             Integer retentionCount,
+                             String retentionUnit,
+                             String retentionTrigger,
+                             Set<String> withdrawalChannels,
+                             String withdrawalEffect,
+                             Integer replyDays,
+                             List<PurposeSnapshot> purposes,
+                             List<RecipientSnapshot> recipients,
+                             Map<String, Object> contact) {
+    public record PurposeSnapshot(String uuid,
+                                  String name,
+                                  String categoryCode,
+                                  String detail,
+                                  Set<String> dataItemCodes,
+                                  Set<String> orgDataItemUuids,
+                                  Set<String> tagCodes,
+                                  Set<String> links,
+                                  Map<String, String> translations) {
+    }
+
+    public record RecipientSnapshot(String uuid,
+                                    String typeCode,
+                                    List<String> names,
+                                    Set<String> purposeUuids,
+                                    Map<String, String> translations) {
+    }
+}

@@ -27,10 +27,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.Function;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -45,9 +42,6 @@ public class ConsentNoticeVersionService {
     private final SubjectTypeRepository subjectTypeRepository;
     private final ConsentTemplateSetService templateSetService;
     public static final String STALE = "This notice was changed by someone else since you opened it. Reload it and make your change again";
-    private static final Pattern LABEL = Pattern.compile("^(\\d{4})\\.(\\d+)\\.(\\d+)$");
-    private static final Comparator<int[]> LABEL_ORDER = Comparator.<int[]>comparingInt(label -> label[0])
-            .thenComparingInt(label -> label[1]).thenComparingInt(label -> label[2]);
 
     private final AccessControlService accessControlService;
     private final NoticeCompletenessService completenessService;
@@ -245,29 +239,19 @@ public class ConsentNoticeVersionService {
     private String checkLabel(String versionLabel, SubjectType subjectType) {
         String label = versionLabel == null ? "" : versionLabel.trim();
         if (label.isEmpty()) throw new BadRequestError("Enter a version label, such as 2026.1.0");
-        int[] parsed = parseLabel(label)
+        int[] parsed = NoticeLabel.parse(label)
                 .orElseThrow(() -> new BadRequestError("Version label %s isn't in the form year.major.minor, such as 2026.1.0", label));
         List<PublishedConsentNotice> earlier = publishedRepository.findAllByOrganisationIdAndSubjectType(organisationId(), subjectType);
         if (earlier.stream().anyMatch(notice -> label.equals(notice.getVersionLabel())))
             throw new BadRequestError("Version %s is already used for %s. Choose another label", label, subjectType.getName());
         earlier.stream()
                 .map(PublishedConsentNotice::getVersionLabel)
-                .filter(earlierLabel -> parseLabel(earlierLabel).map(e -> LABEL_ORDER.compare(e, parsed) >= 0).orElse(false))
-                .max(Comparator.comparing(earlierLabel -> parseLabel(earlierLabel).get(), LABEL_ORDER))
+                .filter(earlierLabel -> NoticeLabel.parse(earlierLabel).map(e -> NoticeLabel.ORDER.compare(e, parsed) >= 0).orElse(false))
+                .max(Comparator.comparing(earlierLabel -> NoticeLabel.parse(earlierLabel).get(), NoticeLabel.ORDER))
                 .ifPresent(latest -> {
                     throw new BadRequestError("Version %s must be later than %s, the latest version of %s", label, latest, subjectType.getName());
                 });
         return label;
-    }
-
-    private static Optional<int[]> parseLabel(String label) {
-        Matcher matcher = label == null ? null : LABEL.matcher(label);
-        if (matcher == null || !matcher.matches()) return Optional.empty();
-        try {
-            return Optional.of(new int[]{Integer.parseInt(matcher.group(1)), Integer.parseInt(matcher.group(2)), Integer.parseInt(matcher.group(3))});
-        } catch (NumberFormatException e) {
-            return Optional.empty();
-        }
     }
 
     private ConsentNoticeVersion cloneOf(ConsentNoticeVersion source) {
