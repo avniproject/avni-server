@@ -384,4 +384,71 @@ public class OrganisationConfigServiceTest {
         assertEquals(4, stored.getSettings().get("otpLength"));
         verify(contactRepository).save(stored);
     }
+
+    private static Map<String, Object> anotherContact() {
+        Map<String, Object> contact = validContact();
+        contact.put("publicName", "The Bundle's Trust");
+        return contact;
+    }
+
+    @Test
+    public void importKeepsTheDestinationsContactWhenTheBundleCarriesAnother() {
+        givenStoredSettings(settingsWithContact(validContact()));
+
+        OrganisationConfig saved = contactService.importOrganisationConfig(
+                requestWith(new JsonObject().with("languages", Arrays.asList("en", "hi_IN")).with(CONTACT, anotherContact())), contactOrganisation);
+
+        assertEquals(validContact(), saved.getSettings().get(CONTACT));
+        assertEquals(Arrays.asList("en", "hi_IN"), saved.getSettings().get("languages"));
+    }
+
+    @Test
+    public void importKeepsTheDestinationsContactWhenTheBundleHasNone() {
+        givenStoredSettings(settingsWithContact(validContact()));
+
+        OrganisationConfig saved = contactService.importOrganisationConfig(
+                requestWith(new JsonObject().with("languages", Arrays.asList("en", "hi_IN"))), contactOrganisation);
+
+        assertEquals(validContact(), saved.getSettings().get(CONTACT));
+    }
+
+    @Test
+    public void importIntoAnOrganisationWithNoContactDropsTheBundlesContact() {
+        givenStoredSettings(new JsonObject().with("languages", Collections.singletonList("en")));
+
+        OrganisationConfig saved = contactService.importOrganisationConfig(
+                requestWith(new JsonObject().with("languages", Arrays.asList("en", "hi_IN")).with(CONTACT, anotherContact())), contactOrganisation);
+
+        assertTrue(!saved.getSettings().containsKey(CONTACT));
+        assertEquals(Arrays.asList("en", "hi_IN"), saved.getSettings().get("languages"));
+    }
+
+    @Test
+    public void importWithNullSettingsKeepsTheContact() {
+        givenStoredSettings(settingsWithContact(validContact()));
+
+        OrganisationConfig saved = contactService.importOrganisationConfig(requestWith(null), contactOrganisation);
+
+        assertEquals(validContact(), saved.getSettings().get(CONTACT));
+    }
+
+    @Test
+    public void importDoesNotRefuseABundleWhoseContactIsInvalid() {
+        givenStoredSettings(settingsWithContact(validContact()));
+
+        OrganisationConfig saved = contactService.importOrganisationConfig(
+                requestWith(new JsonObject().with(CONTACT, contactMissingRoleAndStaffTerm())), contactOrganisation);
+
+        assertEquals(validContact(), saved.getSettings().get(CONTACT));
+    }
+
+    @Test
+    public void importDoesNotChangeTheRequestsSettings() {
+        givenStoredSettings(settingsWithContact(validContact()));
+        JsonObject bundleSettings = new JsonObject().with(CONTACT, anotherContact());
+
+        contactService.importOrganisationConfig(requestWith(bundleSettings), contactOrganisation);
+
+        assertEquals(anotherContact(), bundleSettings.get(CONTACT));
+    }
 }

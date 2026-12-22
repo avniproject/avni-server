@@ -66,16 +66,36 @@ public class OrganisationConfigService implements NonScopeAwareService {
     @Transactional
     public OrganisationConfig saveOrganisationConfig(OrganisationConfigRequest request, Organisation organisation) {
         OrganisationConfig organisationConfig = organisationConfigRepository.findByOrganisationId(organisation.getId());
+        JsonObject incomingSettings = request.getSettings();
+        validateContactIfChanged(incomingSettings, organisationConfig == null ? null : organisationConfig.getSettings(),
+                () -> organisation.getAccount() != null ? organisation.getAccount().getRegion() : RegionUtil.getCurrentUserRegion());
+        return replaceSettings(request, organisation, organisationConfig, incomingSettings);
+    }
+
+    /**
+     * Bundle upload. Replaces settings whole, as before, except the data protection contact: the contact belongs
+     * to the organisation it is uploaded into, so the destination's is kept and whatever the bundle holds is
+     * ignored. That is the contact already stored, so it is not checked again.
+     */
+    @Transactional
+    public OrganisationConfig importOrganisationConfig(OrganisationConfigRequest request, Organisation organisation) {
+        OrganisationConfig organisationConfig = organisationConfigRepository.findByOrganisationId(organisation.getId());
+        JsonObject bundleSettings = request.getSettings() == null ? null : new JsonObject(request.getSettings());
+        if (bundleSettings != null) {
+            bundleSettings.remove(DataProtectionContactValidator.KEY);
+        }
+        return replaceSettings(request, organisation, organisationConfig, bundleSettings);
+    }
+
+    private OrganisationConfig replaceSettings(OrganisationConfigRequest request, Organisation organisation,
+                                               OrganisationConfig organisationConfig, JsonObject incomingSettings) {
         if (organisationConfig == null) {
             organisationConfig = new OrganisationConfig();
         }
+        JsonObject storedSettings = organisationConfig.getSettings();
+        incomingSettings = keepStoredContactWhenAbsent(incomingSettings, storedSettings);
         organisationConfig.setOrganisationId(organisation.getId());
         organisationConfig.setUuid(request.getUuid() == null ? java.util.UUID.randomUUID().toString() : request.getUuid());
-        JsonObject incomingSettings = request.getSettings();
-        JsonObject storedSettings = organisationConfig.getSettings();
-        validateContactIfChanged(incomingSettings, storedSettings, () -> organisation.getAccount() != null
-                ? organisation.getAccount().getRegion() : RegionUtil.getCurrentUserRegion());
-        incomingSettings = keepStoredContactWhenAbsent(incomingSettings, storedSettings);
         stampSqliteSnapshotGenerationTimestamps(storedSettings, incomingSettings);
         organisationConfig.setSettings(incomingSettings);
         organisationConfig.setWorklistUpdationRule(request.getWorklistUpdationRule());
