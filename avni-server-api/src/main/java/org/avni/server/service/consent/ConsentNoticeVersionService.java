@@ -43,6 +43,7 @@ public class ConsentNoticeVersionService {
     private final PublishedConsentNoticeRepository publishedRepository;
     private final SubjectTypeRepository subjectTypeRepository;
     private final ConsentTemplateSetService templateSetService;
+    public static final String STALE = "This notice was changed by someone else since you opened it. Reload it and make your change again";
     private static final Pattern LABEL = Pattern.compile("^(\\d{4})\\.(\\d+)\\.(\\d+)$");
     private static final Comparator<int[]> LABEL_ORDER = Comparator.<int[]>comparingInt(label -> label[0])
             .thenComparingInt(label -> label[1]).thenComparingInt(label -> label[2]);
@@ -146,10 +147,20 @@ public class ConsentNoticeVersionService {
      */
     @Transactional
     public PublishedConsentNotice publish(String versionUuid, String versionLabel, boolean reconsentRequired) {
+        return publish(versionUuid, versionLabel, reconsentRequired, null);
+    }
+
+    /**
+     * As above, refused when {@code expectedVersion} is given and the draft has changed since (avni-webapp#1868's
+     * publish dialog sends the version whose changes it showed). Null publishes whatever the draft holds now.
+     */
+    @Transactional
+    public PublishedConsentNotice publish(String versionUuid, String versionLabel, boolean reconsentRequired, Integer expectedVersion) {
         accessControlService.checkPrivilege(PrivilegeType.EditConsentNotice);
         ConsentNoticeVersion draft = versionRepository.findByUuidAndOrganisationIdForUpdate(versionUuid, organisationId());
         if (draft == null) throw new EntityNotFoundException(String.format("Notice version %s not found", versionUuid));
         assertEditable(draft);
+        if (expectedVersion != null && expectedVersion != draft.getVersion()) throw new BadRequestError("%s", STALE);
         SubjectType subjectType = draft.getSubjectType();
         String label = checkLabel(versionLabel, subjectType);
 

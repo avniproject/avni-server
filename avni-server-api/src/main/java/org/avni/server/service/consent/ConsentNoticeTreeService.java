@@ -45,7 +45,7 @@ public class ConsentNoticeTreeService {
     private final AccessControlService accessControlService;
     private final OperationalTypeCheck operationalTypeCheck;
 
-    public static final String STALE = "This notice was changed by someone else since you opened it. Reload it and make your change again";
+    public static final String STALE = ConsentNoticeVersionService.STALE;
 
     /**
      * A saved draft, read back, with what its checks warned about.

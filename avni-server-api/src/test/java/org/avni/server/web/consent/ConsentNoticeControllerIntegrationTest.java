@@ -665,6 +665,28 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
                 .andExpect(jsonPath("$.message").value("Version 2026.9.0 must be later than 2026.10.0, the latest version of Person"));
     }
 
+    /**
+     * avni-webapp#1868: the publish dialog sends the version it showed the changes of. Someone else's save in between
+     * refuses the publish, as a stale save is refused.
+     */
+    @Test
+    public void publishOfAVersionChangedSinceTheDialogOpenedIsRefused() throws Exception {
+        asAdmin();
+        testConsentNoticeService.giveContact(organisationRepository.findOne(organisationData.getOrganisationId()));
+        ConsentNoticeVersion draft = testConsentNoticeService.publishableDraft(subjectType);
+        int shown = draft.getVersion();
+        testConsentNoticeService.complete(draft);
+
+        publish(draft.getUuid(), Map.of("versionLabel", "2026.1.0", "reconsentRequired", true, "version", shown))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("This notice was changed by someone else since you opened it. Reload it and make your change again"));
+        assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from public.published_consent_notice", Integer.class));
+
+        publish(draft.getUuid(), Map.of("versionLabel", "2026.1.0", "reconsentRequired", true, "version", shown + 1))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("live"));
+    }
+
     @Test
     public void publishWithoutTheReconsentChoiceIsRefused() throws Exception {
         PublishedConsentNotice first = publishFirst();

@@ -94,11 +94,15 @@ public class ConsentNoticeController {
     @PreAuthorize(value = "hasAnyAuthority('user')")
     public Map<String, Object> publish(@PathVariable String uuid, @RequestBody PublishRequest request) {
         if (request.reconsentRequired() == null) throw new BadRequestError("Choose whether people must consent again");
-        PublishedConsentNotice notice = versionService.publish(uuid, request.versionLabel(), request.reconsentRequired());
+        PublishedConsentNotice notice = versionService.publish(uuid, request.versionLabel(), request.reconsentRequired(), request.version());
         return summary(notice.getConsentNoticeVersion(), notice);
     }
 
-    public record PublishRequest(String versionLabel, Boolean reconsentRequired) {
+    /**
+     * version: optional; the draft's version the publish dialog showed. When given and the draft has changed since,
+     * the publish is refused.
+     */
+    public record PublishRequest(String versionLabel, Boolean reconsentRequired, Integer version) {
     }
 
     /**
