@@ -1,0 +1,116 @@
+package org.avni.server.web.consent;
+
+import jakarta.persistence.EntityNotFoundException;
+import org.avni.server.domain.accessControl.AvniAccessException;
+import org.avni.server.domain.consent.ConsentNoticeVersion;
+import org.avni.server.domain.consent.PublishedConsentNotice;
+import org.avni.server.service.consent.ConsentNoticeVersionService;
+import org.avni.server.util.BadRequestError;
+import org.avni.server.util.ReactAdminUtil;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * A subject type's notice versions for the Consent Notices page (avni-webapp#1868). Reads need a signed-in user;
+ * every write needs Edit consent notice, checked in ConsentNoticeVersionService. avniproject/avni-server#1140 extends
+ * the create and single-version responses with the notice's parts.
+ */
+@RestController
+@RequestMapping("/web/consentNoticeVersion")
+public class ConsentNoticeController {
+    private final ConsentNoticeVersionService versionService;
+
+    public ConsentNoticeController(ConsentNoticeVersionService versionService) {
+        this.versionService = versionService;
+    }
+
+    @GetMapping
+    @Transactional(readOnly = true)
+    @PreAuthorize(value = "hasAnyAuthority('user')")
+    public List<Map<String, Object>> list(@RequestParam String subjectTypeUuid) {
+        List<ConsentNoticeVersion> versions = versionService.list(subjectTypeUuid);
+        Map<Long, PublishedConsentNotice> notices = versionService.publishedNotices(versions);
+        return versions.stream().map(version -> summary(version, notices.get(version.getId()))).collect(Collectors.toList());
+    }
+
+    @PostMapping
+    @Transactional
+    @PreAuthorize(value = "hasAnyAuthority('user')")
+    public Map<String, Object> createDraft(@RequestParam String subjectTypeUuid) {
+        return summary(versionService.createDraft(subjectTypeUuid), null);
+    }
+
+    @GetMapping("/{uuid}")
+    @Transactional(readOnly = true)
+    @PreAuthorize(value = "hasAnyAuthority('user')")
+    public Map<String, Object> get(@PathVariable String uuid) {
+        ConsentNoticeVersion version = versionService.get(uuid);
+        return summary(version, versionService.publishedNotices(List.of(version)).get(version.getId()));
+    }
+
+    @PostMapping("/{uuid}/clone")
+    @Transactional
+    @PreAuthorize(value = "hasAnyAuthority('user')")
+    public Map<String, Object> cloneToDraft(@PathVariable String uuid) {
+        return summary(versionService.cloneToDraft(uuid), null);
+    }
+
+    @PostMapping("/{uuid}/publish")
+    @Transactional
+    @PreAuthorize(value = "hasAnyAuthority('user')")
+    public Map<String, Object> publish(@PathVariable String uuid, @RequestBody PublishRequest request) {
+        if (request.reconsentRequired() == null) throw new BadRequestError("Choose whether people must consent again");
+        PublishedConsentNotice notice = versionService.publish(uuid, request.versionLabel(), request.reconsentRequired());
+        return summary(notice.getConsentNoticeVersion(), notice);
+    }
+
+    public record PublishRequest(String versionLabel, Boolean reconsentRequired) {
+    }
+
+    /**
+     * One shape for every answer. status is draft for a draft, and its notice's live or superseded once published.
+     */
+    private static Map<String, Object> summary(ConsentNoticeVersion version, PublishedConsentNotice notice) {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("uuid", version.getUuid());
+        summary.put("subjectTypeUuid", version.getSubjectType().getUuid());
+        summary.put("status", notice == null ? ConsentNoticeVersion.Status.draft.name() : notice.getStatus().name());
+        summary.put("versionLabel", version.getVersionLabel());
+        summary.put("versionOrder", version.getVersionOrder());
+        summary.put("clonedFromUuid", version.getClonedFrom() == null ? null : version.getClonedFrom().getUuid());
+        summary.put("templateSetUuid", version.getTemplateSet().getUuid());
+        summary.put("publishedDateTime", notice == null ? null : notice.getPublishedDateTime());
+        summary.put("publishedNoticeUuid", notice == null ? null : notice.getUuid());
+        summary.put("reconsentRequired", notice == null ? null : notice.isReconsentRequired());
+        summary.put("completeLanguages", notice == null ? null : notice.getCompleteLanguages());
+        summary.put("version", version.getVersion());
+        return summary;
+    }
+
+    /**
+     * Local, as ConsentTemplateSetController and OrganisationConfigController do: ErrorInterceptors answers these with
+     * a stack trace or an empty body, so the page could not show why a write was refused. {message} is what it reads.
+     */
+    @ExceptionHandler(BadRequestError.class)
+    public ResponseEntity<Object> badRequest(BadRequestError e) {
+        return ResponseEntity.badRequest().body(ReactAdminUtil.generateJsonError(e.getMessage()));
+    }
+
+    @ExceptionHandler(AvniAccessException.class)
+    public ResponseEntity<Object> forbidden(AvniAccessException e) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ReactAdminUtil.generateJsonError(e.getMessage()));
+    }
+
+    @ExceptionHandler(EntityNotFoundException.class)
+    public ResponseEntity<Object> notFound(EntityNotFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ReactAdminUtil.generateJsonError(e.getMessage()));
+    }
+}

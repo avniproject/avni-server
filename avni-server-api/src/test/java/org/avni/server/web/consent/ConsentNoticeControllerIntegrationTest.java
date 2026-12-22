@@ -50,6 +50,8 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.Assert.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import static org.hamcrest.Matchers.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Sql(value = {"/tear-down.sql"}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
@@ -169,8 +171,7 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
         asAdmin();
         ConsentNoticeVersion ours = service.createDraft(subjectType.getUuid());
         TestDataSetupService.TestOrganisationData other = testDataSetupService.setupOrganisation("othernotice");
-        other.getUser().setAdmin(true);
-        setUser(other.getUser());
+        asAdmin(other);
         SubjectType theirs = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity().setName("Person").build());
         ConsentNoticeVersion theirDraft = service.createDraft(theirs.getUuid());
         assertEquals(List.of(theirDraft.getUuid()), service.list(theirs.getUuid()).stream().map(ConsentNoticeVersion::getUuid).toList());
@@ -381,6 +382,179 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
         assertEquals(forBundle.getUuid(), service.draftForBundle(subjectType).getUuid());
     }
 
+    // ---- the web routes ----
+
+    private static final String ROUTE = "/web/consentNoticeVersion";
+
+    @Test
+    public void listShape() throws Exception {
+        PublishedConsentNotice first = publishFirst();
+        String draftUuid = postJson(ROUTE + "/" + first.getConsentNoticeVersion().getUuid() + "/clone", null, 200).get("uuid").toString();
+
+        MvcResult result = mockMvc.perform(get(ROUTE).param("subjectTypeUuid", subjectType.getUuid()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].uuid").value(draftUuid))
+                .andExpect(jsonPath("$[0].status").value("draft"))
+                .andExpect(jsonPath("$[0].versionLabel").value(nullValue()))
+                .andExpect(jsonPath("$[0].versionOrder").value(2))
+                .andExpect(jsonPath("$[0].clonedFromUuid").value(first.getConsentNoticeVersion().getUuid()))
+                .andExpect(jsonPath("$[0].publishedDateTime").value(nullValue()))
+                .andExpect(jsonPath("$[0].publishedNoticeUuid").value(nullValue()))
+                .andExpect(jsonPath("$[0].reconsentRequired").value(nullValue()))
+                .andExpect(jsonPath("$[0].completeLanguages").value(nullValue()))
+                .andExpect(jsonPath("$[1].status").value("live"))
+                .andExpect(jsonPath("$[1].versionLabel").value("2026.1.0"))
+                .andExpect(jsonPath("$[1].versionOrder").value(1))
+                .andExpect(jsonPath("$[1].clonedFromUuid").value(nullValue()))
+                .andExpect(jsonPath("$[1].templateSetUuid").value(templateSet.getUuid()))
+                .andExpect(jsonPath("$[1].subjectTypeUuid").value(subjectType.getUuid()))
+                .andExpect(jsonPath("$[1].publishedDateTime").value(notNullValue()))
+                .andExpect(jsonPath("$[1].publishedNoticeUuid").value(first.getUuid()))
+                .andExpect(jsonPath("$[1].reconsentRequired").value(true))
+                .andExpect(jsonPath("$[1].completeLanguages", contains("en")))
+                .andExpect(jsonPath("$[1].version").value(1))
+                .andReturn();
+        List<?> listed = mapper.readValue(result.getResponse().getContentAsString(), List.class);
+        assertEquals(List.of("uuid", "subjectTypeUuid", "status", "versionLabel", "versionOrder", "clonedFromUuid", "templateSetUuid", "publishedDateTime",
+                "publishedNoticeUuid", "reconsentRequired", "completeLanguages", "version"), List.copyOf(((Map<?, ?>) listed.get(0)).keySet()));
+    }
+
+    @Test
+    public void startADraftThenReadIt() throws Exception {
+        asAdmin();
+        Map<?, ?> draft = postJson(ROUTE + "?subjectTypeUuid=" + subjectType.getUuid(), null, 200);
+        assertEquals("draft", draft.get("status"));
+        assertEquals(1, draft.get("versionOrder"));
+        assertEquals(templateSet.getUuid(), draft.get("templateSetUuid"));
+
+        mockMvc.perform(get(ROUTE + "/" + draft.get("uuid")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.uuid").value(draft.get("uuid").toString()))
+                .andExpect(jsonPath("$.status").value("draft"));
+        mockMvc.perform(MockMvcRequestBuilders.post(ROUTE).param("subjectTypeUuid", subjectType.getUuid()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("A draft already exists for Person (version 1). Open it, or publish it first"));
+    }
+
+    @Test
+    public void startingADraftWithNoReleasedWordingAnswers404() throws Exception {
+        asAdmin();
+        setUser(userRepository.getDefaultSuperAdmin());
+        jdbcTemplate.execute("TRUNCATE published_consent_notice, consent_notice_version, consent_template_set_language, consent_template_set");
+        asAdmin();
+
+        mockMvc.perform(MockMvcRequestBuilders.post(ROUTE).param("subjectTypeUuid", subjectType.getUuid()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Avni's notice wording isn't set up on this server yet"));
+    }
+
+    @Test
+    public void publishAnswersWithTheLiveSummary() throws Exception {
+        asAdmin();
+        testConsentNoticeService.giveContact(organisationRepository.findOne(organisationData.getOrganisationId()));
+        String uuid = postJson(ROUTE + "?subjectTypeUuid=" + subjectType.getUuid(), null, 200).get("uuid").toString();
+
+        Map<?, ?> published = postJson(ROUTE + "/" + uuid + "/publish", Map.of("versionLabel", "2026.1.0", "reconsentRequired", false), 200);
+
+        assertEquals("live", published.get("status"));
+        assertEquals(uuid, published.get("uuid"));
+        assertEquals("2026.1.0", published.get("versionLabel"));
+        assertEquals(false, published.get("reconsentRequired"));
+        assertEquals(List.of("en"), published.get("completeLanguages"));
+        assertNotNull(published.get("publishedNoticeUuid"));
+        assertNotNull(published.get("publishedDateTime"));
+    }
+
+    @Test
+    public void duplicateLabelAnswers400NamingIt() throws Exception {
+        PublishedConsentNotice first = publishFirst();
+        String clone = postJson(ROUTE + "/" + first.getConsentNoticeVersion().getUuid() + "/clone", null, 200).get("uuid").toString();
+
+        publish(clone, Map.of("versionLabel", "2026.1.0", "reconsentRequired", true))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("2026.1.0")))
+                .andExpect(jsonPath("$.message", containsString("already used for Person")));
+    }
+
+    @Test
+    public void labelsMustBeYearMajorMinorAndLaterThanEveryEarlierOne() throws Exception {
+        PublishedConsentNotice first = publishFirst();
+        String clone = postJson(ROUTE + "/" + first.getConsentNoticeVersion().getUuid() + "/clone", null, 200).get("uuid").toString();
+
+        publish(clone, Map.of("versionLabel", "January", "reconsentRequired", true))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Version label January isn't in the form year.major.minor, such as 2026.1.0"));
+        publish(clone, Map.of("versionLabel", "2025.9.0", "reconsentRequired", true))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Version 2025.9.0 must be later than 2026.1.0, the latest version of Person"));
+        publish(clone, Map.of("versionLabel", "2026.10.0", "reconsentRequired", true)).andExpect(status().isOk());
+        String next = postJson(ROUTE + "/" + clone + "/clone", null, 200).get("uuid").toString();
+        publish(next, Map.of("versionLabel", "2026.9.0", "reconsentRequired", true))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Version 2026.9.0 must be later than 2026.10.0, the latest version of Person"));
+    }
+
+    @Test
+    public void publishWithoutTheReconsentChoiceIsRefused() throws Exception {
+        PublishedConsentNotice first = publishFirst();
+        String clone = postJson(ROUTE + "/" + first.getConsentNoticeVersion().getUuid() + "/clone", null, 200).get("uuid").toString();
+
+        publish(clone, Map.of("versionLabel", "2026.2.0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Choose whether people must consent again"));
+    }
+
+    @Test
+    public void withoutPrivilegeEachWriteAnswers403WithAMessage() throws Exception {
+        PublishedConsentNotice first = publishFirst();
+        String published = first.getConsentNoticeVersion().getUuid();
+        setUser(organisationData.getUser2());
+
+        mockMvc.perform(MockMvcRequestBuilders.post(ROUTE).param("subjectTypeUuid", subjectType.getUuid()))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.message", not(emptyOrNullString())));
+        mockMvc.perform(MockMvcRequestBuilders.post(ROUTE + "/" + published + "/clone"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.message", not(emptyOrNullString())));
+        publish(published, Map.of("versionLabel", "2026.2.0", "reconsentRequired", true))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.message", not(emptyOrNullString())));
+        mockMvc.perform(get(ROUTE).param("subjectTypeUuid", subjectType.getUuid())).andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(1)));
+        mockMvc.perform(get(ROUTE + "/" + published)).andExpect(status().isOk());
+    }
+
+    @Test
+    public void unknownVersionAnswers404WithAMessage() throws Exception {
+        asAdmin();
+        mockMvc.perform(get(ROUTE + "/no-such-version"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.message").value("Notice version no-such-version not found"));
+        mockMvc.perform(MockMvcRequestBuilders.post(ROUTE + "/no-such-version/clone"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.message", containsString("no-such-version")));
+        publish("no-such-version", Map.of("versionLabel", "2026.1.0", "reconsentRequired", true))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.message", containsString("no-such-version")));
+        mockMvc.perform(get(ROUTE).param("subjectTypeUuid", "no-such-subject-type"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.message").value("Subject type no-such-subject-type not found"));
+    }
+
+    @Test
+    public void aPublishedVersionCanNotBePublishedAgainThroughTheRoute() throws Exception {
+        PublishedConsentNotice first = publishFirst();
+
+        publish(first.getConsentNoticeVersion().getUuid(), Map.of("versionLabel", "2026.2.0", "reconsentRequired", true))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Version 2026.1.0 is published and can't be changed. Clone it to make a new draft"));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions publish(String uuid, Map<String, Object> body) throws Exception {
+        return mockMvc.perform(MockMvcRequestBuilders.post(ROUTE + "/" + uuid + "/publish").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body)));
+    }
+
+    private Map<?, ?> postJson(String path, Object body, int expectedStatus) throws Exception {
+        var request = MockMvcRequestBuilders.post(path);
+        if (body != null) request = request.contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body));
+        MvcResult result = mockMvc.perform(request).andReturn();
+        assertEquals(result.getResponse().getContentAsString(), expectedStatus, result.getResponse().getStatus());
+        return mapper.readValue(result.getResponse().getContentAsString(), Map.class);
+    }
+
     private PublishedConsentNotice publishFirst() {
         asAdmin();
         testConsentNoticeService.giveContact(organisationRepository.findOne(organisationData.getOrganisationId()));
@@ -407,10 +581,20 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
         return jdbcTemplate.queryForMap("select * from public.consent_notice_version where uuid = ?", uuid);
     }
 
+    /**
+     * An organisation admin: a user in a group with every privilege, as the Administrators group is.
+     */
     private User asAdmin() {
-        User admin = organisationData.getUser();
-        admin.setAdmin(true);
+        return asAdmin(organisationData);
+    }
+
+    private User asAdmin(TestDataSetupService.TestOrganisationData organisation) {
+        User admin = organisation.getUser();
         setUser(admin);
+        if (!userRepository.hasAllPrivileges(admin.getId())) {
+            Group administrators = groupRepository.save(new TestGroupBuilder().withMandatoryFieldsForNewEntity().withAllPrivileges(true).build());
+            userGroupRepository.save(new TestUserGroupBuilder().withGroup(administrators).withUser(admin).build());
+        }
         return admin;
     }
 
