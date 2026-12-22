@@ -254,7 +254,8 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
         // The last write of a publish, marking the version published, fails. A test-only trigger plays the failure,
         // because a spied repository would start a second Spring context, which this suite can't load.
         setUser(userRepository.getDefaultSuperAdmin());
-        jdbcTemplate.execute("create function public.test_fail_version_publish() returns trigger as $$ begin" +
+        dropFailingPublishTrigger();
+        jdbcTemplate.execute("create or replace function public.test_fail_version_publish() returns trigger as $$ begin" +
                 " if new.status = 'published' then raise exception 'the disk filled up'; end if; return new; end $$ language plpgsql");
         jdbcTemplate.execute("create trigger test_fail_version_publish before update on public.consent_notice_version for each row execute function public.test_fail_version_publish()");
         try {
@@ -263,8 +264,7 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
             assertTrue(String.valueOf(failed.getMessage()), String.valueOf(failed.getMessage()).contains("the disk filled up"));
         } finally {
             setUser(userRepository.getDefaultSuperAdmin());
-            jdbcTemplate.execute("drop trigger test_fail_version_publish on public.consent_notice_version");
-            jdbcTemplate.execute("drop function public.test_fail_version_publish()");
+            dropFailingPublishTrigger();
             setUser(admin);
         }
         assertNothingChanged(clone);
@@ -705,5 +705,11 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
         notice.setTemplateSet(templateSet);
         notice.setPublishedDateTime(DateTime.now());
         return notice;
+    }
+
+    // Also dropped by tear-down.sql, so a run killed between create and drop cannot leave every later publish failing.
+    private void dropFailingPublishTrigger() {
+        jdbcTemplate.execute("drop trigger if exists test_fail_version_publish on public.consent_notice_version");
+        jdbcTemplate.execute("drop function if exists public.test_fail_version_publish()");
     }
 }
