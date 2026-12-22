@@ -8,9 +8,14 @@ import org.avni.server.domain.consent.ConsentTemplateSet;
 import org.avni.server.service.OrganisationConfigService;
 import org.avni.server.service.consent.ConsentTemplateSetService;
 import org.avni.server.web.TestWebContextService;
+import org.avni.server.util.ObjectMapperSingleton;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -35,6 +40,26 @@ public class TestConsentNoticeService {
         ConsentTemplateSet released = templateSetService.release(imported.getUuid(), imported.getVersion());
         if (returnTo != null) testWebContextService.setUser(returnTo);
         return released;
+    }
+
+    /**
+     * Releases notice.v1 as committed in avni-product-ops (analysis/consent-management/notice-v1-draft.json), copied to
+     * src/test/resources/consent/notice-v1-test.json. Test data only: the real set is imported per server.
+     */
+    public ConsentTemplateSet releaseNoticeV1(User returnTo) {
+        testWebContextService.setUser(userRepository.getDefaultSuperAdmin());
+        ConsentTemplateSet imported = templateSetService.importSet(noticeV1(), null);
+        ConsentTemplateSet released = templateSetService.release(imported.getUuid(), imported.getVersion());
+        if (returnTo != null) testWebContextService.setUser(returnTo);
+        return released;
+    }
+
+    public static JsonObject noticeV1() {
+        try (InputStream in = new ClassPathResource("consent/notice-v1-test.json").getInputStream()) {
+            return ObjectMapperSingleton.getObjectMapper().readValue(in, JsonObject.class);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /**

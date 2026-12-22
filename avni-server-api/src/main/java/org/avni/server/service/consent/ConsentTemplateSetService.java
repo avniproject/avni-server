@@ -63,6 +63,16 @@ public class ConsentTemplateSetService {
         return languageRepository.findAllByTemplateSetAndIsVoidedFalseOrderByLocaleAsc(templateSet);
     }
 
+    /**
+     * The codes and English labels of a set, for checking a notice's parts against it (avniproject/avni-server#1140).
+     */
+    @Transactional(readOnly = true)
+    public ConsentNoticeCodeCatalogue catalogue(ConsentTemplateSet templateSet) {
+        ConsentTemplateSetLanguage english = languageRepository.findByTemplateSetAndLocale(templateSet, Locale.en);
+        return ConsentNoticeCodeCatalogue.of(templateSet.getName(), templateSet.getStructure(),
+                english == null || english.isVoided() ? null : english.getContent());
+    }
+
     @Transactional
     public ConsentTemplateSet createDraftFrom(String sourceUuid, String name) {
         ConsentTemplateSet source = get(sourceUuid);

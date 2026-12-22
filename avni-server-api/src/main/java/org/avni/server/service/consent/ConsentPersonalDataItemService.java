@@ -1,0 +1,112 @@
+package org.avni.server.service.consent;
+
+import jakarta.persistence.EntityNotFoundException;
+import org.avni.server.dao.consent.ConsentPersonalDataItemRepository;
+import org.avni.server.domain.JsonObject;
+import org.avni.server.domain.accessControl.PrivilegeType;
+import org.avni.server.domain.consent.ConsentPersonalDataItem;
+import org.avni.server.framework.security.UserContextHolder;
+import org.avni.server.service.accessControl.AccessControlService;
+import org.avni.server.util.BadRequestError;
+import org.avni.server.domain.util.EntityUtil;
+import org.avni.server.web.request.consent.ConsentPersonalDataItemContract;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+/**
+ * The organisation's own personal data items. Reads need a signed-in user; every write needs Edit consent notice.
+ * Every read is limited to the user's own organisation, because the access rule still shows an organisation
+ * group's other members' rows.
+ */
+@Service
+public class ConsentPersonalDataItemService {
+    private final ConsentPersonalDataItemRepository repository;
+    private final ConsentTemplateSetService templateSetService;
+    private final AccessControlService accessControlService;
+
+    public ConsentPersonalDataItemService(ConsentPersonalDataItemRepository repository, ConsentTemplateSetService templateSetService,
+                                          AccessControlService accessControlService) {
+        this.repository = repository;
+        this.templateSetService = templateSetService;
+        this.accessControlService = accessControlService;
+    }
+
+    /**
+     * A second item with a live item's name, saved at the same moment past the name check: the database refuses it.
+     */
+    public static class NameTaken extends RuntimeException {
+        public NameTaken(String name) {
+            super(String.format("A personal data item named %s already exists", name));
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<ConsentPersonalDataItem> list() {
+        return repository.findAllByOrganisationIdAndIsVoidedFalseOrderByNameAsc(organisationId());
+    }
+
+    @Transactional(readOnly = true)
+    public ConsentPersonalDataItem get(String uuid) {
+        ConsentPersonalDataItem item = repository.findByUuidAndOrganisationId(uuid, organisationId());
+        if (item == null) throw new EntityNotFoundException(String.format("Personal data item %s not found", uuid));
+        return item;
+    }
+
+    @Transactional
+    public ConsentPersonalDataItem create(ConsentPersonalDataItemContract contract) {
+        accessControlService.checkPrivilege(PrivilegeType.EditConsentNotice);
+        ConsentPersonalDataItem item = new ConsentPersonalDataItem();
+        if (contract.uuid() == null || contract.uuid().isBlank()) item.assignUUID();
+        else item.setUuid(contract.uuid());
+        return write(item, contract);
+    }
+
+    @Transactional
+    public ConsentPersonalDataItem update(String uuid, ConsentPersonalDataItemContract contract) {
+        accessControlService.checkPrivilege(PrivilegeType.EditConsentNotice);
+        return write(get(uuid), contract);
+    }
+
+    @Transactional
+    public ConsentPersonalDataItem voidItem(String uuid) {
+        accessControlService.checkPrivilege(PrivilegeType.EditConsentNotice);
+        ConsentPersonalDataItem item = get(uuid);
+        if (item.isVoided()) return item;
+        item.setVoided(true);
+        item.setName(EntityUtil.getVoidedName(item.getName(), item.getId()));
+        item.updateAudit();
+        return repository.saveAndFlush(item);
+    }
+
+    private ConsentPersonalDataItem write(ConsentPersonalDataItem item, ConsentPersonalDataItemContract contract) {
+        String name = contract.name() == null ? "" : contract.name().trim();
+        if (name.isEmpty()) throw new BadRequestError("A personal data item needs a name");
+        ConsentPersonalDataItem sameName = repository.findFirstByOrganisationIdAndNameIgnoreCaseAndIsVoidedFalse(organisationId(), name);
+        if (sameName != null && !sameName.getUuid().equals(item.getUuid()))
+            throw new BadRequestError("A personal data item named %s already exists", name);
+        ConsentNoticeCodeCatalogue catalogue = templateSetService.catalogue(templateSetService.getLatestReleased());
+        if (!catalogue.dataItemGroups().contains(contract.groupCode()))
+            throw new BadRequestError("%s is not a data item group in %s. Use one of: %s", contract.groupCode(), catalogue.setName(),
+                    String.join(", ", catalogue.dataItemGroups()));
+        if (!ConsentNoticeTranslations.valid(contract.translations()))
+            throw new BadRequestError("%s", ConsentNoticeTranslations.PROBLEM);
+
+        item.setName(name);
+        item.setGroupCode(contract.groupCode());
+        item.setSensitive(Boolean.TRUE.equals(contract.isSensitive()));
+        if (contract.translations() != null) item.setTranslations(new JsonObject(contract.translations()));
+        item.updateAudit();
+        try {
+            return repository.saveAndFlush(item);
+        } catch (DataIntegrityViolationException e) {
+            throw new NameTaken(name);
+        }
+    }
+
+    private static Long organisationId() {
+        return UserContextHolder.getUserContext().getOrganisationId();
+    }
+}
