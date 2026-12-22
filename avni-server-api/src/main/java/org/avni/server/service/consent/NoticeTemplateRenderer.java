@@ -18,6 +18,7 @@ public class NoticeTemplateRenderer {
     public static final Set<String> KNOWN = Set.of("org", "staff", "type", "label", "conditions", "forms", "items",
             "names", "purposes", "count", "unit", "trigger", "channels", "effect", "days", "first", "last");
     public static final String JOIN_OR = "list.join.or";
+    public static final String JOIN_AND = "list.join.and";
     public static final String SEPARATOR = "list.separator";
     private static final Pattern BLANK = Pattern.compile("\\{\\{([^{}]*)}}");
 
@@ -56,10 +57,21 @@ public class NoticeTemplateRenderer {
      * "A", "A or B", "A, B or C", with the language's {@value #JOIN_OR} and {@value #SEPARATOR}. Empty for none.
      */
     public String joinOr(List<String> parts, Map<String, Object> content) {
+        return joinLast(JOIN_OR, parts, content);
+    }
+
+    /**
+     * "A", "A and B", "A, B and C", with the language's {@value #JOIN_AND} and {@value #SEPARATOR}. Empty for none.
+     */
+    public String joinAnd(List<String> parts, Map<String, Object> content) {
+        return joinLast(JOIN_AND, parts, content);
+    }
+
+    private String joinLast(String joinKey, List<String> parts, Map<String, Object> content) {
         if (parts.isEmpty()) return "";
         if (parts.size() == 1) return parts.get(0);
         String first = String.join(text(content, SEPARATOR), parts.subList(0, parts.size() - 1));
-        return render(JOIN_OR, text(content, JOIN_OR), Map.of("first", first, "last", parts.get(parts.size() - 1)));
+        return render(joinKey, text(content, joinKey), Map.of("first", first, "last", parts.get(parts.size() - 1)));
     }
 
     /**

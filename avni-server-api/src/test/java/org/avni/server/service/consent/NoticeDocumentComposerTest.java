@@ -96,6 +96,31 @@ public class NoticeDocumentComposerTest {
     }
 
     @Test
+    public void aCategoryWhoseConditionsAllApplyJoinsThemWithAnd() {
+        ConsentNoticeTree tree = tree();
+        tree.purposes().get(0).setCategoryCode("CHRONIC_CARE");
+        tree.purposes().get(0).setTagCodes(List.of("HYPERTENSION", "DIABETES"));
+        tree.purposes().get(1).setCategoryCode("COUNSELLING");
+        tree.purposes().get(1).setTagCodes(List.of("HYPERTENSION", "ORAL_CANCER", "DIABETES"));
+
+        NoticeDocument document = compose(tree);
+
+        assertEquals("We help you manage: Hypertension and Diabetes, and check on you regularly.",
+                section(document, "Screening and early detection").paragraphs().get(0));
+        assertEquals("We give you advice and information about: Hypertension, Oral cancer and Diabetes.",
+                section(document, "Referral and follow-up").paragraphs().get(0));
+    }
+
+    @Test
+    public void aCategoryWithoutConditionsJoinJoinsItsConditionsWithOr() {
+        ConsentNoticeTree tree = tree();
+        tree.purposes().get(0).setTagCodes(List.of("ORAL_CANCER", "BREAST_CANCER", "CERVICAL_CANCER"));
+
+        assertEquals("We check you for early signs of: Oral cancer, Breast cancer or Cervical cancer.",
+                section(compose(tree), "Screening and early detection").paragraphs().get(0));
+    }
+
+    @Test
     public void conditionsFallBackWhenNoDomainTag() {
         ConsentNoticeTree tree = tree();
         tree.purposes().get(0).setTagCodes(List.of("SCREENING", "HEALTH_DATA"));

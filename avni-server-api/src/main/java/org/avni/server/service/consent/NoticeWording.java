@@ -45,6 +45,10 @@ public class NoticeWording {
         return renderer.joinOr(parts, content);
     }
 
+    public String joinAnd(List<String> parts) {
+        return renderer.joinAnd(parts, content);
+    }
+
     public String joinList(List<String> parts) {
         return renderer.joinList(parts, content);
     }
@@ -55,6 +59,15 @@ public class NoticeWording {
     public Object tagAttribute(String tag, String attribute) {
         if (!(structure.get(ConsentNoticeCodeCatalogue.TAGS) instanceof Map<?, ?> tags)) return null;
         if (!(tags.get(tag) instanceof Map<?, ?> attributes)) return null;
+        return attributes.get(attribute);
+    }
+
+    /**
+     * A category's attribute in the set's structure ({@code conditionsJoin}), or null.
+     */
+    public Object categoryAttribute(String category, String attribute) {
+        if (!(structure.get(ConsentNoticeCodeCatalogue.CATEGORIES) instanceof Map<?, ?> categories)) return null;
+        if (!(categories.get(category) instanceof Map<?, ?> attributes)) return null;
         return attributes.get(attribute);
     }
 

@@ -175,7 +175,10 @@ public class NoticeDocumentComposer {
             List<String> conditions = purpose.getTagCodes().stream()
                     .filter(tag -> "DOMAIN".equals(wording.tagAttribute(tag, "group")))
                     .map(tag -> wording.text("tags." + tag)).toList();
-            return conditions.isEmpty() ? wording.render("notice.conditionsFallback", values) : wording.joinOr(conditions);
+            if (conditions.isEmpty()) return wording.render("notice.conditionsFallback", values);
+            // A category whose conditions all apply (managing hypertension and diabetes) says so with "and"; others offer them with "or"
+            return "and".equals(wording.categoryAttribute(purpose.getCategoryCode(), "conditionsJoin"))
+                    ? wording.joinAnd(conditions) : wording.joinOr(conditions);
         }
 
         private List<String> dataItems(ConsentNoticePurpose purpose) {
