@@ -129,8 +129,11 @@ public class NoticeDocumentComposer {
 
         /**
          * The notice and the withdrawal notice must each say that a law may require keeping information longer. A set
-         * with a {@value #LAW_KEY} text must have it inside the retention sentence; notice.v1 has none and writes the
-         * clause into every retention sentence, so there the retention sentence itself must be in both.
+         * with a {@value #LAW_KEY} text (notice.v1 has one) must have that text inside the retention sentence, and the
+         * retention sentence in both parts; a publish whose retention sentence lacks it is refused.
+         * <p>
+         * A set with no {@value #LAW_KEY} key keeps the behaviour from before the key existed: there is nothing to
+         * compare against, so only the retention sentence itself is required in both parts, and its wording is trusted.
          */
         private void checkLawSentence(String retention, List<NoticeSection> sections, List<NoticeSection> withdrawalSections) {
             String law = wording.optionalText(LAW_KEY).map(text -> wording.render(LAW_KEY, values)).orElse(retention);

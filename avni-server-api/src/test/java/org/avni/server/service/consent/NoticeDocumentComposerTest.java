@@ -373,7 +373,7 @@ public class NoticeDocumentComposerTest {
 
     @Test
     public void aRetentionSentenceWithoutTheSetsLawSentenceIsRefused() {
-        english.put("notice.law", "unless a law requires us to keep it longer");
+        assertEquals("unless a law requires us to keep it longer", english.get("notice.law"));
         compose(tree());
 
         english.put("retentionSentence.LAST_VISIT.YEARS", "We keep your information for {{count}} years after your last visit.");
@@ -381,6 +381,17 @@ public class NoticeDocumentComposerTest {
 
         assertEquals("Avni's wording set notice.v1 (en) doesn't say that a law may require keeping information longer: " +
                 "its retention sentence for LAST_VISIT YEARS must include notice.law", error.getMessage());
+    }
+
+    @Test
+    public void aSetWithoutALawSentenceIsPublishedAsItWasBeforeNoticeLaw() {
+        english.remove("notice.law");
+        english.put("retentionSentence.LAST_VISIT.YEARS", "We keep your information for {{count}} years after your last visit.");
+
+        NoticeDocument document = compose(tree());
+
+        assertEquals(List.of("We keep your information for 5 years after your last visit."), section(document, "How long we keep it").paragraphs());
+        assertEquals("We keep your information for 5 years after your last visit.", document.withdrawalSections().get(0).paragraphs().get(1));
     }
 
     @Test

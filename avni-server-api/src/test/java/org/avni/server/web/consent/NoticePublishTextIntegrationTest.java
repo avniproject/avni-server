@@ -188,6 +188,18 @@ public class NoticePublishTextIntegrationTest extends AbstractControllerIntegrat
         assertEquals("Avni's wording set notice.v1-no-rights has no en text for notice.rights", message);
     }
 
+    @Test
+    public void publishFailsWhenTheRetentionSentenceDropsTheLawSentence() throws Exception {
+        JsonObject bad = TestConsentNoticeService.noticeV1();
+        bad.put("name", "notice.v1-no-law");
+        language(bad).put("retentionSentence.LAST_VISIT.YEARS", "We keep your information for {{count}} years after your last visit. After that we delete it.");
+
+        String message = publishOn(bad);
+
+        assertEquals("Avni's wording set notice.v1-no-law (en) doesn't say that a law may require keeping information longer: " +
+                "its retention sentence for LAST_VISIT YEARS must include notice.law", message);
+    }
+
     /**
      * A Health sample draft moved onto the given released set, published: refused, nothing published, still a draft.
      */
