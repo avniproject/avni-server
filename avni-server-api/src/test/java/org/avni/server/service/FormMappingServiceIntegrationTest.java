@@ -607,6 +607,26 @@ public class FormMappingServiceIntegrationTest extends AbstractControllerIntegra
     }
 
     @Test
+    public void secondConsentFormIsRefusedNamingTheConsentForm() {
+        formMappingService.createOrUpdateFormMapping(requestForNamedForm(FormType.Consent, "First consent", null));
+        formMappingService.createOrUpdateFormMapping(requestForNamedForm(FormType.ConsentWithdrawal, "First withdrawal", null));
+
+        assertRefusedWithMessage(requestForNamedForm(FormType.Consent, "Second consent", null),
+                "First consent is already the consent form for st1052, and a subject type can have only one.");
+        assertRefusedWithMessage(requestForNamedForm(FormType.ConsentWithdrawal, "Second withdrawal", null),
+                "First withdrawal is already the consent withdrawal form for st1052, and a subject type can have only one.");
+    }
+
+    private void assertRefusedWithMessage(FormMappingContract contract, String message) {
+        try {
+            formMappingService.createOrUpdateFormMapping(contract);
+            fail("Expected the mapping to be refused");
+        } catch (ValidationException e) {
+            assertEquals(message, e.getMessage());
+        }
+    }
+
+    @Test
     public void theDatabaseRefusesAConsentFormOnAProgramWrittenAroundTheService() {
         Program program = aProgram("consentProgramBackstop");
         FormMapping formMapping = new FormMappingBuilder()
@@ -681,6 +701,7 @@ public class FormMappingServiceIntegrationTest extends AbstractControllerIntegra
             fail("Expected a second Consent form on the subject type to be refused");
         } catch (ValidationException e) {
             assertTrue("Should name the form already attached, got: " + e.getMessage(), e.getMessage().contains("Existing consent"));
+            assertTrue("Should name the consent form, got: " + e.getMessage(), e.getMessage().contains("the consent form for st1052"));
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

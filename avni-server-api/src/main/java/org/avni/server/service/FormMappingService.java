@@ -184,6 +184,12 @@ public class FormMappingService implements NonScopeAwareService {
 
         if (duplicates.isEmpty()) return;
 
+        // A subject type holds one consent form and one consent withdrawal form; name those, not its registration form.
+        if (formType.isConsentForm()) {
+            throw new ValidationException(String.format("%s is already the %s for %s, and a subject type can have only one.",
+                    duplicates.get(0).getForm().getName(), formType == FormType.Consent ? "consent form" : "consent withdrawal form",
+                    formMapping.getSubjectType().getName()));
+        }
         throw new ValidationException(String.format(
                 "%s is already attached to the %s, and a combination can hold only one form of a type.",
                 duplicates.get(0).getForm().getName(), describeCombination(formMapping)));
