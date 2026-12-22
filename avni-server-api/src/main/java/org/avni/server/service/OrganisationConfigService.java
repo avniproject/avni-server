@@ -162,6 +162,28 @@ public class OrganisationConfigService implements NonScopeAwareService {
         return organisationConfigRepository.save(organisationConfig);
     }
 
+    public Object getDataProtectionContact(Organisation organisation) {
+        OrganisationConfig organisationConfig = organisationConfigRepository.findByOrganisationId(organisation.getId());
+        JsonObject settings = organisationConfig == null ? null : organisationConfig.getSettings();
+        return settings == null ? null : settings.get(DataProtectionContactValidator.KEY);
+    }
+
+    /**
+     * Puts back a contact read with {@link #getDataProtectionContact} before the organisation's settings row was
+     * deleted and recreated. It is what was stored, so it is not checked again.
+     */
+    @Transactional
+    public void restoreDataProtectionContact(Organisation organisation, Object contact) {
+        if (contact == null) return;
+        OrganisationConfig organisationConfig = organisationConfigRepository.findByOrganisationId(organisation.getId());
+        if (organisationConfig == null) return;
+        JsonObject settings = organisationConfig.getSettings() == null ? new JsonObject() : organisationConfig.getSettings();
+        settings.put(DataProtectionContactValidator.KEY, contact);
+        organisationConfig.setSettings(settings);
+        organisationConfig.updateLastModifiedDateTime();
+        organisationConfigRepository.save(organisationConfig);
+    }
+
     public OrganisationConfig getOrganisationConfig(Organisation organisation) {
         return organisationConfigRepository.findByOrganisationId(organisation.getId());
     }

@@ -451,4 +451,28 @@ public class OrganisationConfigServiceTest {
 
         assertEquals(anotherContact(), bundleSettings.get(CONTACT));
     }
+
+    @Test
+    public void theStoredContactCanBeReadAndPutBackOntoAFreshConfig() {
+        givenStoredSettings(settingsWithContact(validContact()));
+        assertEquals(validContact(), contactService.getDataProtectionContact(contactOrganisation));
+
+        OrganisationConfig fresh = contactService.createDefaultOrganisationConfig(contactOrganisation);
+        assertTrue(!fresh.getSettings().containsKey(CONTACT));
+        contactService.restoreDataProtectionContact(contactOrganisation, validContact());
+
+        assertEquals(validContact(), stored.getSettings().get(CONTACT));
+        assertEquals(1, ((String[]) stored.getSettings().get("languages")).length);
+    }
+
+    @Test
+    public void restoringNoContactLeavesTheSettingsAsTheyAre() {
+        givenStoredSettings(new JsonObject().with("languages", Collections.singletonList("en")));
+        assertEquals(null, contactService.getDataProtectionContact(contactOrganisation));
+
+        contactService.restoreDataProtectionContact(contactOrganisation, null);
+
+        assertTrue(!stored.getSettings().containsKey(CONTACT));
+        verify(contactRepository, never()).save(any(OrganisationConfig.class));
+    }
 }
