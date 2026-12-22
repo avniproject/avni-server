@@ -342,6 +342,31 @@ public class ConsentNoticeBundleTest extends AbstractControllerIntegrationTest {
         assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from consent_notice_version where organisation_id = ?", Integer.class, c.getOrganisationId()));
     }
 
+    /**
+     * The destination's draft already has a purpose and a recipient at display order 0. After the merge every live
+     * purpose and recipient has its own place, and a second upload of the same bundle moves nothing.
+     */
+    @Test
+    public void mergedPartsGetTheirOwnDisplayOrder() throws Exception {
+        Map<String, String> bundle = exportADraftWithPurpose();
+        TestDataSetupService.TestOrganisationData c = destination();
+        ConsentNoticeVersion cDraft = versionService.createDraft(cPerson);
+        treeService.save(cDraft.getUuid(), TestConsentNoticeService.completeTree(0, cPerson.getUuid()));
+
+        upload(bundle);
+
+        setUser(userRepository.getDefaultSuperAdmin());
+        String purposeOrders = "select display_order from consent_notice_purpose where organisation_id = ? and not is_voided order by display_order";
+        String recipientOrders = "select display_order from consent_notice_recipient where organisation_id = ? and not is_voided order by display_order";
+        assertEquals(List.of(0, 1), jdbcTemplate.queryForList(purposeOrders, Integer.class, c.getOrganisationId()));
+        assertEquals(List.of(0, 1), jdbcTemplate.queryForList(recipientOrders, Integer.class, c.getOrganisationId()));
+        List<Map<String, Object>> before = everyNoticeRow(c);
+        asAdmin(c);
+        upload(bundle);
+        setUser(userRepository.getDefaultSuperAdmin());
+        assertEquals(before, everyNoticeRow(c));
+    }
+
     private SubjectType cPerson;
 
     /**

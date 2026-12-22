@@ -122,7 +122,8 @@ public class ConsentNoticeTreeService {
 
     /**
      * Writes the contract's parts into a draft already checked and locked. With {@code removeMissing}, a purpose or
-     * recipient the contract doesn't name is voided (a whole-draft save); without, it is left alone (a bundle merge).
+     * recipient the contract doesn't name is voided (a whole-draft save); without, it is kept and placed after the
+     * contract's own, in its old order, so every live part has its own display order (a bundle merge).
      *
      * @return whether anything changed
      */
@@ -165,14 +166,15 @@ public class ConsentNoticeTreeService {
             }
             changed |= writeLinks(version, purpose, sentPurpose.links(), isNew ? List.of() : linksByPurposeId.getOrDefault(purpose.getId(), List.of()));
         }
-        if (removeMissing) {
-            for (ConsentNoticePurpose purpose : purposes.values()) {
-                if (!sent.contains(purpose.getUuid()) && !purpose.isVoided()) {
-                    purpose.setVoided(true);
-                    purpose.updateAudit();
-                    purposeRepository.save(purpose);
-                    changed = true;
-                }
+        for (ConsentNoticePurpose purpose : purposes.values()) {
+            if (sent.contains(purpose.getUuid()) || purpose.isVoided()) continue;
+            // A whole-draft save voids what wasn't sent; a merge keeps it, after the merged ones, so no two share a place
+            boolean purposeChanged = removeMissing ? set(purpose::isVoided, purpose::setVoided, true)
+                    : set(purpose::getDisplayOrder, purpose::setDisplayOrder, order++);
+            if (purposeChanged) {
+                purpose.updateAudit();
+                purposeRepository.save(purpose);
+                changed = true;
             }
         }
 
@@ -203,14 +205,14 @@ public class ConsentNoticeTreeService {
                 changed = true;
             }
         }
-        if (removeMissing) {
-            for (ConsentNoticeRecipient recipient : recipients.values()) {
-                if (!sent.contains(recipient.getUuid()) && !recipient.isVoided()) {
-                    recipient.setVoided(true);
-                    recipient.updateAudit();
-                    recipientRepository.save(recipient);
-                    changed = true;
-                }
+        for (ConsentNoticeRecipient recipient : recipients.values()) {
+            if (sent.contains(recipient.getUuid()) || recipient.isVoided()) continue;
+            boolean recipientChanged = removeMissing ? set(recipient::isVoided, recipient::setVoided, true)
+                    : set(recipient::getDisplayOrder, recipient::setDisplayOrder, order++);
+            if (recipientChanged) {
+                recipient.updateAudit();
+                recipientRepository.save(recipient);
+                changed = true;
             }
         }
         return changed;
