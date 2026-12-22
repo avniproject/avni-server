@@ -25,6 +25,7 @@ import static org.avni.server.service.consent.NoticeSaveResult.*;
 @Component
 public class ConsentNoticeTreeChecks {
     public static final int MAX_DETAIL = 160;
+    public static final int MAX_NAME = 255;
     private static final String CONDITIONS = "conditions";
     private static final String DOMAIN_TAG_GROUP = "DOMAIN";
 
@@ -99,6 +100,8 @@ public class ConsentNoticeTreeChecks {
     private void checkPurpose(PurposeContract purpose, String label, ConsentNoticeCodeCatalogue catalogue,
                               Map<String, ConsentPersonalDataItem> dataItems, long organisationId, NoticeSaveResult result) {
         String uuid = purpose.uuid();
+        if (purpose.name() != null && purpose.name().length() > MAX_NAME)
+            result.problem(PURPOSE, uuid, label, "name", String.format("The name is longer than %d characters", MAX_NAME));
         if (purpose.detail() != null && purpose.detail().length() > MAX_DETAIL)
             result.problem(PURPOSE, uuid, label, "detail", String.format("The detail is longer than %d characters", MAX_DETAIL));
         code(result, catalogue, PURPOSE, uuid, label, "categoryCode", CATEGORIES, purpose.categoryCode(), "Category");

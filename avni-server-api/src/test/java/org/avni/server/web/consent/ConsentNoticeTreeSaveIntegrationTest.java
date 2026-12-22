@@ -248,6 +248,17 @@ public class ConsentNoticeTreeSaveIntegrationTest extends AbstractControllerInte
     }
 
     @Test
+    public void purposeNameOver255IsRefusedAsAProblemOfThatPurpose() throws Exception {
+        String draft = newDraft();
+        put(draft, body(0, purpose("p1", "x".repeat(255), 0)), 200);
+
+        perform("PUT", ROUTE + "/" + draft, body(1, purpose("p1", "y".repeat(256), 0))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.problems[0].elementUuid").value("p1"))
+                .andExpect(jsonPath("$.problems[0].field").value("name"));
+        assertEquals("x".repeat(255), jdbcTemplate.queryForObject("select name from consent_notice_purpose where uuid = 'p1'", String.class));
+    }
+
+    @Test
     public void replyDaysOutsideOneToNinetyIsRefused() throws Exception {
         String draft = newDraft();
         int version = 0;
