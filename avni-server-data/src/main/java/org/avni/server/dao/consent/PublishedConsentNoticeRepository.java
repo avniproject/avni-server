@@ -4,11 +4,14 @@ import org.avni.server.dao.CHSRepository;
 import org.avni.server.domain.SubjectType;
 import org.avni.server.domain.consent.ConsentNoticeVersion;
 import org.avni.server.domain.consent.PublishedConsentNotice;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
+import java.util.Date;
 import java.util.List;
 
 /**
@@ -27,4 +30,11 @@ public interface PublishedConsentNoticeRepository extends CHSRepository<Publishe
     List<PublishedConsentNotice> findAllByOrganisationIdAndSubjectType(Long organisationId, SubjectType subjectType);
 
     List<PublishedConsentNotice> findAllByOrganisationIdAndConsentNoticeVersionIn(Long organisationId, Collection<ConsentNoticeVersion> versions);
+
+    // The phone's pull (avniproject/avni-server#1145), on the published_consent_notice_org_last_modified index.
+    Page<PublishedConsentNotice> findByOrganisationIdAndLastModifiedDateTimeIsBetweenOrderByLastModifiedDateTimeAscIdAsc(Long organisationId, Date from, Date to, Pageable pageable);
+
+    boolean existsByOrganisationIdAndLastModifiedDateTimeGreaterThan(Long organisationId, Date since);
+
+    List<PublishedConsentNotice> findAllByOrganisationIdAndSubjectTypeOrderByVersionOrderDesc(Long organisationId, SubjectType subjectType);
 }

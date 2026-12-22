@@ -1,5 +1,6 @@
 package org.avni.server.web;
 
+import org.avni.server.service.consent.PublishedConsentNoticeService;
 import jakarta.annotation.PostConstruct;
 import org.avni.server.domain.sync.SyncEntityName;
 import org.avni.server.domain.JsonObject;
@@ -120,6 +121,7 @@ public class SyncController {
     private final SessionService sessionService;
     private final AttendanceRecordService attendanceRecordService;
     private final DownloadableContentService downloadableContentService;
+    private final PublishedConsentNoticeService publishedConsentNoticeService;
 
     @Autowired
     public SyncController(Environment environment, IndividualService individualService, EncounterService encounterService,
@@ -157,7 +159,8 @@ public class SyncController {
                           CalendarService calendarService, CalendarDateMarkerService calendarDateMarkerService,
                           AttendanceTypeService attendanceTypeService, SessionService sessionService,
                           AttendanceRecordService attendanceRecordService,
-                          DownloadableContentService downloadableContentService) {
+                          DownloadableContentService downloadableContentService,
+                          PublishedConsentNoticeService publishedConsentNoticeService) {
         this.environment = environment;
         this.individualService = individualService;
         this.encounterService = encounterService;
@@ -231,6 +234,7 @@ public class SyncController {
         this.sessionService = sessionService;
         this.attendanceRecordService = attendanceRecordService;
         this.downloadableContentService = downloadableContentService;
+        this.publishedConsentNoticeService = publishedConsentNoticeService;
         this.logger = LoggerFactory.getLogger(this.getClass());
     }
 
@@ -319,6 +323,7 @@ public class SyncController {
         nonScopeAwareServiceMap.put(UserSubjectAssignment, userSubjectAssignmentService);
         nonScopeAwareServiceMap.put(AttendanceType, attendanceTypeService);
         nonScopeAwareServiceMap.put(DownloadableContent, downloadableContentService);
+        nonScopeAwareServiceMap.put(PublishedConsentNotice, publishedConsentNoticeService);
     }
 
     private void populateDeviceAwareServiceMap() {

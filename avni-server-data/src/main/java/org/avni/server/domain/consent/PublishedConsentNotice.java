@@ -1,5 +1,6 @@
 package org.avni.server.domain.consent;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import org.avni.server.domain.JsonObject;
@@ -21,6 +22,9 @@ import java.util.List;
  * label. Only publishing creates one, and the only change it ever takes is {@link #supersede()} when a later
  * version is published; the database refuses anything else. Dynamic update, so marking it replaced writes only
  * the columns that changed.
+ * <p>
+ * Phones pull it as is (avniproject/avni-server#1145), so what they must not hold, or cannot read, is ignored: the
+ * contact as it stood, the wording set, the version it came from, and the subject type, which goes as a link.
  */
 @Entity
 @Table(name = "published_consent_notice")
@@ -80,6 +84,7 @@ public class PublishedConsentNotice extends OrganisationAwareEntity {
     @Column
     private Date publishedDateTime;
 
+    @JsonIgnore
     public SubjectType getSubjectType() {
         return subjectType;
     }
@@ -88,6 +93,7 @@ public class PublishedConsentNotice extends OrganisationAwareEntity {
         this.subjectType = subjectType;
     }
 
+    @JsonIgnore
     public ConsentNoticeVersion getConsentNoticeVersion() {
         return consentNoticeVersion;
     }
@@ -116,6 +122,7 @@ public class PublishedConsentNotice extends OrganisationAwareEntity {
         return status;
     }
 
+    @JsonIgnore
     public boolean isLive() {
         return Status.live.equals(status);
     }
@@ -146,6 +153,7 @@ public class PublishedConsentNotice extends OrganisationAwareEntity {
         this.completeLanguages = completeLanguages;
     }
 
+    @JsonIgnore
     public JsonObject getContactSnapshot() {
         return contactSnapshot;
     }
@@ -162,6 +170,7 @@ public class PublishedConsentNotice extends OrganisationAwareEntity {
         this.reconsentRequired = reconsentRequired;
     }
 
+    @JsonIgnore
     public ConsentTemplateSet getTemplateSet() {
         return templateSet;
     }
