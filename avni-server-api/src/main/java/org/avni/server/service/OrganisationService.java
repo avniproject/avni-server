@@ -18,6 +18,7 @@ import org.avni.server.dao.consent.ConsentNoticePurposeRepository;
 import org.avni.server.dao.consent.ConsentNoticeRecipientRepository;
 import org.avni.server.dao.consent.ConsentNoticeVersionRepository;
 import org.avni.server.dao.consent.ConsentPersonalDataItemRepository;
+import org.avni.server.service.consent.ConsentNoticeBundleService;
 import org.avni.server.dao.consent.PublishedConsentNoticeRepository;
 import org.avni.server.dao.externalSystem.ExternalSystemConfigRepository;
 import org.avni.server.dao.individualRelationship.*;
@@ -203,6 +204,7 @@ public class OrganisationService {
     private final ConsentNoticeRecipientRepository consentNoticeRecipientRepository;
     private final ConsentNoticePurposeRepository consentNoticePurposeRepository;
     private final ConsentPersonalDataItemRepository consentPersonalDataItemRepository;
+    private final ConsentNoticeBundleService consentNoticeBundleService;
     private final ModelKeyRepository modelKeyRepository;
     private final OrgStorageCredentialRepository orgStorageCredentialRepository;
 
@@ -306,7 +308,8 @@ public class OrganisationService {
                                SessionRepository sessionRepository, AttendanceRecordRepository attendanceRecordRepository,
                                PublishedConsentNoticeRepository publishedConsentNoticeRepository, ConsentNoticeVersionRepository consentNoticeVersionRepository,
                                ConsentNoticePurposeLinkRepository consentNoticePurposeLinkRepository, ConsentNoticeRecipientRepository consentNoticeRecipientRepository,
-                               ConsentNoticePurposeRepository consentNoticePurposeRepository, ConsentPersonalDataItemRepository consentPersonalDataItemRepository) {
+                               ConsentNoticePurposeRepository consentNoticePurposeRepository, ConsentPersonalDataItemRepository consentPersonalDataItemRepository,
+                               ConsentNoticeBundleService consentNoticeBundleService) {
         this.formRepository = formRepository;
         this.addressLevelTypeRepository = addressLevelTypeRepository;
         this.locationRepository = locationRepository;
@@ -416,6 +419,7 @@ public class OrganisationService {
         this.consentNoticeRecipientRepository = consentNoticeRecipientRepository;
         this.consentNoticePurposeRepository = consentNoticePurposeRepository;
         this.consentPersonalDataItemRepository = consentPersonalDataItemRepository;
+        this.consentNoticeBundleService = consentNoticeBundleService;
         this.modelKeyRepository = modelKeyRepository;
         this.orgStorageCredentialRepository = orgStorageCredentialRepository;
         this.calendarRepository = calendarRepository;
@@ -834,6 +838,20 @@ public class OrganisationService {
                 .map(CalendarDateMarkerContract::fromEntity)
                 .collect(Collectors.toList());
         addFileToZip(zos, "calendarDateMarkers.json", contracts);
+    }
+
+    /**
+     * The organisation's own personal data items, voided ones too (avniproject/avni-server#1140).
+     */
+    public void addConsentPersonalDataItemsJson(Long orgId, ZipOutputStream zos) throws IOException {
+        addFileToZip(zos, "consentPersonalDataItems.json", consentNoticeBundleService.exportDataItems(orgId));
+    }
+
+    /**
+     * The parts of each of the organisation's notice drafts; never a published version's (avniproject/avni-server#1140).
+     */
+    public void addConsentNoticeElementsJson(Long orgId, ZipOutputStream zos) throws IOException {
+        addFileToZip(zos, "consentNoticeElements.json", consentNoticeBundleService.exportDrafts(orgId));
     }
 
     public void addAttendanceTypesJson(Long orgId, ZipOutputStream zos) throws IOException {

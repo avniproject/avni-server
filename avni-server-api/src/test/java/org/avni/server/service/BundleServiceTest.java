@@ -61,4 +61,19 @@ public class BundleServiceTest {
         inOrder.verify(organisationService).addAttendanceTypesJson(eq(ORG_ID), any(ZipOutputStream.class));
         inOrder.verify(organisationService).addFormsJson(eq(ORG_ID), any(ZipOutputStream.class));
     }
+
+    @Test
+    public void shouldExportNoticeFilesAfterSubjectTypesProgramsAndEncounterTypes() throws Exception {
+        // consentNoticeElements.json names subject types, programmes and encounter types, and its purposes name the
+        // organisation's data items, so it follows all of them; items come first.
+        bundleService.createBundle(organisation, false);
+
+        InOrder inOrder = inOrder(organisationService);
+        inOrder.verify(organisationService).addSubjectTypesJson(eq(ORG_ID), any(ZipOutputStream.class));
+        inOrder.verify(organisationService).addOperationalEncounterTypesJson(eq(organisation), any(ZipOutputStream.class));
+        inOrder.verify(organisationService).addOperationalProgramsJson(eq(organisation), any(ZipOutputStream.class));
+        inOrder.verify(organisationService).addConsentPersonalDataItemsJson(eq(ORG_ID), any(ZipOutputStream.class));
+        inOrder.verify(organisationService).addConsentNoticeElementsJson(eq(ORG_ID), any(ZipOutputStream.class));
+        inOrder.verify(organisationService).addConceptsJson(eq(ORG_ID), any(ZipOutputStream.class));
+    }
 }

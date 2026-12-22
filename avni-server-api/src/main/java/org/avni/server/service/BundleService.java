@@ -51,6 +51,10 @@ public class BundleService extends RoleSwitchableRepository {
             organisationService.addCalendarDateMarkersJson(orgId, zos);
             organisationService.addProgramsJson(organisation, zos);
             organisationService.addOperationalProgramsJson(organisation, zos);
+            // The notice's files (avniproject/avni-server#1140) name subject types, programmes and encounter types, and
+            // a purpose names the organisation's data items: items first, then the drafts' parts.
+            organisationService.addConsentPersonalDataItemsJson(orgId, zos);
+            organisationService.addConsentNoticeElementsJson(orgId, zos);
             organisationService.addConceptsJson(orgId, zos);
             // attendanceTypes.json must come AFTER subjectTypes.json, encounterTypes.json and
             // concepts.json: with the import job's chunk size of 1, files are processed in the

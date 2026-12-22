@@ -76,7 +76,14 @@ public class ConsentNoticeTreeService {
      */
     @Transactional(readOnly = true)
     public ConsentNoticeTree read(ConsentNoticeVersion version) {
-        Long organisationId = organisationId();
+        return read(version, organisationId());
+    }
+
+    /**
+     * As {@link #read(ConsentNoticeVersion)}, for the given organisation, such as the one a bundle is made for.
+     */
+    @Transactional(readOnly = true)
+    public ConsentNoticeTree read(ConsentNoticeVersion version, Long organisationId) {
         if (!organisationId.equals(version.getOrganisationId()))
             throw new EntityNotFoundException(String.format("Notice version %s not found", version.getUuid()));
         List<ConsentNoticePurpose> purposes = purposeRepository.findAllByConsentNoticeVersionAndOrganisationIdOrderByDisplayOrderAscIdAsc(version, organisationId)

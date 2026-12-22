@@ -29,6 +29,8 @@ public interface ConsentNoticeVersionRepository extends CHSRepository<ConsentNot
 
     List<ConsentNoticeVersion> findAllByOrganisationIdAndSubjectTypeOrderByVersionOrderDesc(Long organisationId, SubjectType subjectType);
 
+    List<ConsentNoticeVersion> findAllByOrganisationIdAndStatusOrderByIdAsc(Long organisationId, ConsentNoticeVersion.Status status);
+
     ConsentNoticeVersion findByOrganisationIdAndSubjectTypeAndStatus(Long organisationId, SubjectType subjectType, ConsentNoticeVersion.Status status);
 
     @Query("select coalesce(max(v.versionOrder), 0) from ConsentNoticeVersion v where v.organisationId = :organisationId and v.subjectType = :subjectType")
