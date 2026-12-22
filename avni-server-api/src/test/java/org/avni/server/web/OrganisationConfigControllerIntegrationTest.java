@@ -309,6 +309,44 @@ public class OrganisationConfigControllerIntegrationTest extends AbstractControl
         assertThat(storedConfig().getSettings().get(CONTACT_KEY)).isEqualTo(validContact());
     }
 
+    // Characterisation tests: the key-level merge in OrganisationConfigService.updateOrganisationConfigSettings
+    // already leaves a key the request does not carry alone. They guard that against a later change to replace
+    // settings whole.
+    @Test
+    public void savingLanguagesKeepsTheContact() throws Exception {
+        storeContact(validContact());
+        String languagesBody = "{\"settings\":{\"languages\":[\"en\",\"hi_IN\"],\"myDashboardFilters\":[],\"searchFilters\":[]},\"worklistUpdationRule\":null}";
+
+        mockMvc.perform(put("/organisationConfig").contentType(MediaType.APPLICATION_JSON).content(languagesBody))
+                .andExpect(status().isOk());
+
+        assertThat(storedConfig().getSettings().get(CONTACT_KEY)).isEqualTo(validContact());
+        assertThat(storedConfig().getSettings().get("languages")).isEqualTo(List.of("en", "hi_IN"));
+    }
+
+    @Test
+    public void savingAWorklistRuleKeepsTheContact() throws Exception {
+        storeContact(validContact());
+
+        mockMvc.perform(put("/organisationConfig").contentType(MediaType.APPLICATION_JSON).content("{\"worklistUpdationRule\":\"function(){}\"}"))
+                .andExpect(status().isOk());
+
+        assertThat(storedConfig().getSettings().get(CONTACT_KEY)).isEqualTo(validContact());
+        assertThat(storedConfig().getWorklistUpdationRule()).isEqualTo("function(){}");
+    }
+
+    // An API round trip of every setting as stored, contact included, not a screen: no app designer screen sends the contact back.
+    @Test
+    public void savingTheWholeSettingsBackWithTheContactSucceeds() throws Exception {
+        storeContact(validContact());
+        Map<String, Object> everything = new LinkedHashMap<>(storedConfig().getSettingsForSerialization());
+
+        mockMvc.perform(put("/organisationConfig").contentType(MediaType.APPLICATION_JSON).content(settingsBody(everything)))
+                .andExpect(status().isOk());
+
+        assertThat(storedConfig().getSettings().get(CONTACT_KEY)).isEqualTo(validContact());
+    }
+
     private OrganisationConfig storedConfig() {
         return organisationConfigRepository.findByOrganisationId(UserContextHolder.getUserContext().getOrganisationId());
     }
