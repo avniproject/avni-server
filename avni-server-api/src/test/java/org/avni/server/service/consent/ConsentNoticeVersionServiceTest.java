@@ -275,6 +275,93 @@ public class ConsentNoticeVersionServiceTest {
     }
 
     @Test
+    public void cloneCallsEveryPartsHookAndTakesTheLatestWording() {
+        ConsentNoticeVersion source = publishedVersion("2026.1.0");
+        ConsentTemplateSet olderWording = new ConsentTemplateSet();
+        source.setTemplateSet(olderWording);
+        when(versionRepository.maxVersionOrder(ORG_ID, person)).thenReturn(1);
+        List<ConsentNoticeVersion[]> calls = new ArrayList<>();
+        parts.add(new ConsentNoticeVersionParts() {
+            public void copyParts(ConsentNoticeVersion from, ConsentNoticeVersion to) {
+                calls.add(new ConsentNoticeVersion[]{from, to});
+            }
+
+            public List<String> publishProblems(ConsentNoticeVersion draft) {
+                return List.of();
+            }
+        });
+
+        ConsentNoticeVersion clone = service.cloneToDraft(source.getUuid());
+
+        assertEquals(1, calls.size());
+        assertSame(source, calls.get(0)[0]);
+        assertSame(clone, calls.get(0)[1]);
+        assertSame(source, clone.getClonedFrom());
+        assertSame(latestWording, clone.getTemplateSet());
+        assertEquals(Integer.valueOf(2), clone.getVersionOrder());
+        assertFalse(clone.isPublished());
+        assertNull(clone.getVersionLabel());
+        assertNotEquals(source.getUuid(), clone.getUuid());
+    }
+
+    @Test
+    public void cloneOfADraftIsRefused() {
+        ConsentNoticeVersion draft = draftToPublish();
+        when(versionRepository.findByUuidAndOrganisationId(draft.getUuid(), ORG_ID)).thenReturn(draft);
+
+        BadRequestError error = assertThrows(BadRequestError.class, () -> service.cloneToDraft(draft.getUuid()));
+
+        assertEquals("Only a published version can be cloned. Version 2 is a draft", error.getMessage());
+        verify(versionRepository, never()).save(any(ConsentNoticeVersion.class));
+    }
+
+    @Test
+    public void cloneWhileADraftExistsIsRefused() {
+        ConsentNoticeVersion source = publishedVersion("2026.1.0");
+        ConsentNoticeVersion existing = new ConsentNoticeVersion();
+        existing.setVersionOrder(3);
+        when(versionRepository.findByOrganisationIdAndSubjectTypeAndStatus(ORG_ID, person, ConsentNoticeVersion.Status.draft)).thenReturn(existing);
+
+        BadRequestError error = assertThrows(BadRequestError.class, () -> service.cloneToDraft(source.getUuid()));
+
+        assertEquals("A draft already exists for Person (version 3). Open it, or publish it first", error.getMessage());
+    }
+
+    @Test
+    public void cloneWithoutPrivilegeIsRefused() {
+        ConsentNoticeVersion source = publishedVersion("2026.1.0");
+        doThrow(AvniAccessException.createNoPrivilegeException(PrivilegeType.EditConsentNotice))
+                .when(accessControlService).checkPrivilege(PrivilegeType.EditConsentNotice);
+
+        assertThrows(AvniAccessException.class, () -> service.cloneToDraft(source.getUuid()));
+        assertThrows(AvniAccessException.class, () -> service.draftForBundle(person));
+        assertThrows(AvniAccessException.class, () -> service.publish(source.getUuid(), "2026.2.0", true));
+        verify(versionRepository, never()).save(any(ConsentNoticeVersion.class));
+    }
+
+    @Test
+    public void draftForBundleNeverReturnsPublished() {
+        ConsentNoticeVersion existingDraft = new ConsentNoticeVersion();
+        when(versionRepository.findByOrganisationIdAndSubjectTypeAndStatus(ORG_ID, person, ConsentNoticeVersion.Status.draft)).thenReturn(existingDraft);
+        assertSame("a draft: that draft", existingDraft, service.draftForBundle(person));
+
+        when(versionRepository.findByOrganisationIdAndSubjectTypeAndStatus(ORG_ID, person, ConsentNoticeVersion.Status.draft)).thenReturn(null);
+        ConsentNoticeVersion liveVersion = publishedVersion("2026.1.0");
+        PublishedConsentNotice live = publishedNotice("2026.1.0");
+        live.setConsentNoticeVersion(liveVersion);
+        when(publishedRepository.findByOrganisationIdAndSubjectTypeAndStatus(ORG_ID, person, PublishedConsentNotice.Status.live)).thenReturn(live);
+        ConsentNoticeVersion cloned = service.draftForBundle(person);
+        assertFalse(cloned.isPublished());
+        assertSame("live only: a new draft cloned from live", liveVersion, cloned.getClonedFrom());
+
+        when(publishedRepository.findByOrganisationIdAndSubjectTypeAndStatus(ORG_ID, person, PublishedConsentNotice.Status.live)).thenReturn(null);
+        ConsentNoticeVersion first = service.draftForBundle(person);
+        assertFalse(first.isPublished());
+        assertNull("nothing: the first draft", first.getClonedFrom());
+        assertSame(latestWording, first.getTemplateSet());
+    }
+
+    @Test
     public void unknownVersionIsNotFound() {
         assertThrows(EntityNotFoundException.class, () -> service.publish("nothing", "2026.1.0", true));
     }
@@ -289,6 +376,18 @@ public class ConsentNoticeVersionServiceTest {
         draft.setVersionOrder(2);
         when(versionRepository.findByUuidAndOrganisationIdForUpdate(draft.getUuid(), ORG_ID)).thenReturn(draft);
         return draft;
+    }
+
+    private ConsentNoticeVersion publishedVersion(String label) {
+        ConsentNoticeVersion version = new ConsentNoticeVersion();
+        version.assignUUID();
+        version.setOrganisationId(ORG_ID);
+        version.setSubjectType(person);
+        version.setTemplateSet(latestWording);
+        version.setVersionOrder(1);
+        version.markPublished(label);
+        when(versionRepository.findByUuidAndOrganisationId(version.getUuid(), ORG_ID)).thenReturn(version);
+        return version;
     }
 
     private PublishedConsentNotice publishedNotice(String label) {

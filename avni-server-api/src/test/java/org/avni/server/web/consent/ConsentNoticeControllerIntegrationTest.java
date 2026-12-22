@@ -334,6 +334,53 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
         assertEquals(Boolean.FALSE, row.get("is_voided"));
     }
 
+    @Test
+    public void cloneCopiesVersionRow() {
+        PublishedConsentNotice first = publishFirst();
+        String sourceUuid = first.getConsentNoticeVersion().getUuid();
+        Map<String, Object> sourceBefore = versionRow(sourceUuid);
+
+        ConsentNoticeVersion clone = cloneOf(first);
+
+        Map<String, Object> cloneRow = versionRow(clone.getUuid());
+        assertEquals("draft", cloneRow.get("status"));
+        assertEquals(sourceBefore.get("id"), cloneRow.get("cloned_from_id"));
+        assertNotEquals(sourceBefore.get("id"), cloneRow.get("id"));
+        assertEquals(2, cloneRow.get("version_order"));
+        assertNull(cloneRow.get("version_label"));
+        assertEquals(sourceBefore, versionRow(sourceUuid));
+    }
+
+    @Test
+    public void editingACloneLeavesThePublishedVersionUntouched() {
+        PublishedConsentNotice first = publishFirst();
+        String sourceUuid = first.getConsentNoticeVersion().getUuid();
+        Map<String, Object> sourceBefore = versionRow(sourceUuid);
+        Map<String, Object> noticeBefore = noticeRow("2026.1.0");
+        ConsentNoticeVersion clone = cloneOf(first);
+
+        ConsentNoticeVersion edited = service.get(clone.getUuid());
+        edited.setTemplateSet(testConsentNoticeService.releaseWordingSet("notice.v2", organisationData.getUser()));
+        edited.setVersion(edited.getVersion() + 1);
+        versionRepository.saveAndFlush(edited);
+
+        assertEquals(1, versionRow(clone.getUuid()).get("version"));
+        assertEquals(sourceBefore, versionRow(sourceUuid));
+        assertEquals(noticeBefore, noticeRow("2026.1.0"));
+    }
+
+    @Test
+    public void theBundleImportNeverGetsAPublishedVersion() {
+        PublishedConsentNotice first = publishFirst();
+
+        ConsentNoticeVersion forBundle = service.draftForBundle(subjectType);
+
+        assertFalse(forBundle.isPublished());
+        assertEquals("draft", versionRow(forBundle.getUuid()).get("status"));
+        assertEquals(versionRow(first.getConsentNoticeVersion().getUuid()).get("id"), versionRow(forBundle.getUuid()).get("cloned_from_id"));
+        assertEquals(forBundle.getUuid(), service.draftForBundle(subjectType).getUuid());
+    }
+
     private PublishedConsentNotice publishFirst() {
         asAdmin();
         testConsentNoticeService.giveContact(organisationRepository.findOne(organisationData.getOrganisationId()));
@@ -341,11 +388,8 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
         return service.publish(draft.getUuid(), "2026.1.0", true);
     }
 
-    /**
-     * Until the clone task, a second draft of the same subject type started after the first was published.
-     */
     private ConsentNoticeVersion cloneOf(PublishedConsentNotice notice) {
-        return service.createDraft(subjectType.getUuid());
+        return service.cloneToDraft(notice.getConsentNoticeVersion().getUuid());
     }
 
     private void assertNothingChanged(ConsentNoticeVersion draft) {

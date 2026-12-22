@@ -112,6 +112,30 @@ public class ConsentNoticeVersionService {
     }
 
     /**
+     * A new draft from a published version: its own row, linked to the source, on Avni's latest released wording.
+     * Every {@link ConsentNoticeVersionParts} then copies its rows from the source into it.
+     */
+    @Transactional
+    public ConsentNoticeVersion cloneToDraft(String versionUuid) {
+        accessControlService.checkPrivilege(PrivilegeType.EditConsentNotice);
+        return cloneOf(get(versionUuid));
+    }
+
+    /**
+     * The only draft avniproject/avni-server#1140's bundle import writes into, so it never holds a published version:
+     * the subject type's draft if it has one, else a clone of its live version, else its first draft.
+     */
+    @Transactional
+    public ConsentNoticeVersion draftForBundle(SubjectType subjectType) {
+        accessControlService.checkPrivilege(PrivilegeType.EditConsentNotice);
+        versionRepository.lockDraftsOf(subjectType.getId());
+        ConsentNoticeVersion draft = versionRepository.findByOrganisationIdAndSubjectTypeAndStatus(organisationId(), subjectType, ConsentNoticeVersion.Status.draft);
+        if (draft != null) return draft;
+        PublishedConsentNotice live = publishedRepository.findByOrganisationIdAndSubjectTypeAndStatus(organisationId(), subjectType, PublishedConsentNotice.Status.live);
+        return live == null ? startDraft(subjectType) : cloneOf(live.getConsentNoticeVersion());
+    }
+
+    /**
      * Publishes a draft, all or nothing: freezes it, writes its published notice (the text in every complete language,
      * the organisation's contact as it stands, the label) and marks the subject type's previous live notice replaced.
      * The only code that creates a published notice.
@@ -211,6 +235,15 @@ public class ConsentNoticeVersionService {
         } catch (NumberFormatException e) {
             return Optional.empty();
         }
+    }
+
+    private ConsentNoticeVersion cloneOf(ConsentNoticeVersion source) {
+        if (!source.isPublished())
+            throw new BadRequestError("Only a published version can be cloned. Version %d is a draft", source.getVersionOrder());
+        refuseSecondDraft(source.getSubjectType());
+        ConsentNoticeVersion clone = newDraft(source.getSubjectType(), templateSetService.getLatestReleased(), source);
+        parts.forEach(part -> part.copyParts(source, clone));
+        return clone;
     }
 
     private ConsentNoticeVersion startDraft(SubjectType subjectType) {
