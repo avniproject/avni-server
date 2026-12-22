@@ -86,7 +86,6 @@ public class NoticeDocumentComposer {
 
             values.put("org", contactText("publicName"));
             values.put("staff", contactText("staffTerm"));
-            values.put("type", formName(version.getSubjectType() == null ? null : version.getSubjectType().getName()));
             values.put("label", label);
             values.put("count", version.getRetentionCount() == null ? null : String.valueOf(version.getRetentionCount()));
             values.put("days", version.getReplyDays() == null ? null : String.valueOf(version.getReplyDays()));
@@ -164,7 +163,6 @@ public class NoticeDocumentComposer {
             paragraphs.add(wording.render(categoryKey, purposeValues));
             String detail = elementText(purpose.getDetail(), purpose.getTranslations(), "purpose", purpose.getName(), "detail");
             if (detail != null && !detail.isBlank()) paragraphs.add(detail);
-            paragraphs.add(wording.render("notice.covers", purposeValues));
             paragraphs.add(wording.render("notice.information", purposeValues));
             for (String tag : purpose.getTagCodes()) {
                 if (Boolean.TRUE.equals(wording.tagAttribute(tag, "disclosure")))

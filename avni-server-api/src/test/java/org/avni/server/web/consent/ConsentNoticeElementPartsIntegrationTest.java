@@ -111,7 +111,7 @@ public class ConsentNoticeElementPartsIntegrationTest extends AbstractController
         assertEquals(List.of("HEALTH_PROVIDER"), recipients.stream().map(r -> r.get("typeCode")).toList());
         assertNull(recipients.get(0).get("names"));
         assertFalse("no technology provider row", recipients.get(0).containsKey("isLocked"));
-        // The Health sample's screening purpose names no condition, so its sentence would read "the conditions in this purpose"
+        // The Health sample's screening purpose names no condition, so its sentence would read "health problems"
         assertEquals(List.of("tagCodes"), ((List<Map<?, ?>>) draft.get("warnings")).stream().map(w -> w.get("field")).toList());
     }
 

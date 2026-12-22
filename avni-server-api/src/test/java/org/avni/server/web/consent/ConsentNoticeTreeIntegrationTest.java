@@ -221,7 +221,7 @@ public class ConsentNoticeTreeIntegrationTest extends AbstractControllerIntegrat
                 .andExpect(jsonPath("$.warnings[0].elementUuid").value(saved.purpose.getUuid()))
                 .andExpect(jsonPath("$.warnings[0].field").value("tagCodes"))
                 .andExpect(jsonPath("$.warnings[0].code").value("SCREENING"))
-                .andExpect(jsonPath("$.warnings[0].message").value("Purpose \"Screening and early detection\": add a condition tag, or the notice will say \"the conditions in this purpose\""));
+                .andExpect(jsonPath("$.warnings[0].message").value("Purpose \"Screening and early detection\": add a condition tag, or the notice will say \"health problems\""));
     }
 
     private record Saved(ConsentNoticeVersion version, ConsentNoticePurpose purpose, ConsentNoticePurposeLink link,

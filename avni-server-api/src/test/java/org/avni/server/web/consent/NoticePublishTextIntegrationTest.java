@@ -101,14 +101,12 @@ public class NoticePublishTextIntegrationTest extends AbstractControllerIntegrat
                 section("Before we register you", List.of("Asha Trust is asking for your permission to collect and use your personal information. Please listen carefully. You can say no."), List.of()),
                 section("What we collect and why", List.of(), List.of()),
                 section("Screening and early detection", List.of(
-                        "We check you for early signs of: the conditions in this purpose.",
-                        "This covers: Person.",
-                        "Information: Full name, Age or date of birth, Gender, Phone number, Address (village, house), Tobacco use, Alcohol use, Screening answers, Examination findings, Clinical photos",
+                        "We check you for early signs of: health problems.",
+                        "Information: Full name, Age or date of birth, Gender, Phone number, Address (village, house), Tobacco use, Alcohol use, Screening answers, Examination findings, Clinical photos.",
                         "We take photos as part of this."), List.of()),
                 section("Referral and follow-up", List.of(
                         "If you need more care, we refer you to a doctor or hospital and stay in touch to see how you are.",
-                        "This covers: Person.",
-                        "Information: Full name, Phone number, Address (village, house), Referral details, Doctor’s findings, Follow-up status",
+                        "Information: Full name, Phone number, Address (village, house), Referral details, Doctor’s findings, Follow-up status.",
                         "We may call you about this.",
                         "We may visit your home about this."), List.of()),
                 section("Who we share it with", List.of("We share your information only with:"),
@@ -120,7 +118,7 @@ public class NoticePublishTextIntegrationTest extends AbstractControllerIntegrat
                         "make a complaint to us; and name a person to act for you if you die or cannot act yourself. To do this: tell your ASHA or call us. We will reply within 30 days."), List.of()),
                 section("Complaints", List.of("If you have a complaint, contact us first. If you are not happy with our reply, you can complain to the Data Protection Board of India."), List.of()),
                 section("Contact", List.of(), contact),
-                section(null, List.of("Notice version 2026.1.0 · Person · Asha Trust"), List.of())), english.get("sections"));
+                section(null, List.of("Notice version 2026.1.0 · Asha Trust"), List.of())), english.get("sections"));
         assertEquals(List.of(
                 section("Withdrawing your consent", List.of(
                         "If you withdraw, we will stop collecting new information and stop the services that need it.",

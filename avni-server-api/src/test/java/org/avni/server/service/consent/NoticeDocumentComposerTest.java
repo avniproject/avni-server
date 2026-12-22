@@ -77,14 +77,12 @@ public class NoticeDocumentComposerTest {
 
         assertEquals(List.of(
                 "We check you for early signs of: Oral cancer or Breast cancer.",
-                "This covers: Person, Screening.",
-                "Information: Full name, Age or date of birth, Phone number, Ration shop visits",
+                "Information: Full name, Age or date of birth, Phone number, Ration shop visits.",
                 "We take photos as part of this."), section(document, "Screening and early detection").paragraphs());
         assertEquals(List.of(
                 "If you need more care, we refer you to a doctor or hospital and stay in touch to see how you are.",
                 "We may refer you to the district hospital.",
-                "This covers: Pregnancy.",
-                "Information: Full name, Phone number",
+                "Information: Full name, Phone number.",
                 "We may call you about this.",
                 "We may visit your home about this."), section(document, "Referral and follow-up").paragraphs());
     }
@@ -102,7 +100,7 @@ public class NoticeDocumentComposerTest {
         ConsentNoticeTree tree = tree();
         tree.purposes().get(0).setTagCodes(List.of("SCREENING", "HEALTH_DATA"));
 
-        assertEquals("We check you for early signs of: the conditions in this purpose.",
+        assertEquals("We check you for early signs of: health problems.",
                 section(compose(tree), "Screening and early detection").paragraphs().get(0));
     }
 
@@ -111,7 +109,7 @@ public class NoticeDocumentComposerTest {
         ConsentNoticeTree tree = tree();
         tree.purposes().get(0).setTagCodes(List.of("ORAL_CANCER", "HEALTH_DATA", "DOCUMENT_SCANNED"));
 
-        assertEquals(3, section(compose(tree), "Screening and early detection").paragraphs().size());
+        assertEquals(2, section(compose(tree), "Screening and early detection").paragraphs().size());
     }
 
     @Test
@@ -119,12 +117,14 @@ public class NoticeDocumentComposerTest {
         ConsentNoticeTree tree = tree();
         tree.purposes().get(0).setTagCodes(List.of("AUTOMATIC_RISK_SCORE"));
 
-        assertEquals("The app works out a risk score from your answers. A ASHA checks it.",
-                section(compose(tree), "Screening and early detection").paragraphs().get(3));
+        assertEquals("The app works out a risk score from your answers. Your ASHA checks it.",
+                section(compose(tree), "Screening and early detection").paragraphs().get(2));
     }
 
     @Test
     public void formsAreNamedWithTheOrganisationsTranslations() {
+        // notice.v1 names no forms since it dropped notice.covers; a set that fills {{forms}} still gets them translated
+        english.put("notice.information", "Information from {{forms}}: {{items}}.");
         Translation translation = new Translation();
         translation.setLanguage(Locale.en);
         translation.setTranslationJson(new JsonObject(Map.of("Pregnancy", "Pregnancy programme", "Person", " ")));
@@ -132,15 +132,21 @@ public class NoticeDocumentComposerTest {
 
         NoticeDocument document = compose(tree());
 
-        assertEquals("This covers: Pregnancy programme.", section(document, "Referral and follow-up").paragraphs().get(2));
-        assertEquals("a blank translation is no translation", "This covers: Person, Screening.",
+        assertEquals("Information from Pregnancy programme: Full name, Phone number.", section(document, "Referral and follow-up").paragraphs().get(2));
+        assertEquals("a blank translation is no translation", "Information from Person, Screening: Full name, Age or date of birth, Phone number, Ration shop visits.",
                 section(document, "Screening and early detection").paragraphs().get(1));
+    }
+
+    @Test
+    public void noParagraphSaysWhichFormsAPurposeCovers() {
+        for (NoticeSection section : compose(tree()).sections())
+            for (String paragraph : section.paragraphs()) assertFalse(paragraph, paragraph.startsWith("This covers"));
     }
 
     @Test
     public void organisationDataItemsFollowAvnisItems() {
         assertTrue(section(compose(tree()), "Screening and early detection").paragraphs()
-                .contains("Information: Full name, Age or date of birth, Phone number, Ration shop visits"));
+                .contains("Information: Full name, Age or date of birth, Phone number, Ration shop visits."));
     }
 
     @Test
@@ -222,12 +228,12 @@ public class NoticeDocumentComposerTest {
     }
 
     @Test
-    public void versionLineNamesLabelTypeAndOrganisation() {
+    public void versionLineNamesLabelAndOrganisation() {
         List<NoticeSection> sections = compose(tree()).sections();
         NoticeSection last = sections.get(sections.size() - 1);
 
         assertNull(last.heading());
-        assertEquals(List.of("Notice version 2026.1.0 · Person · Asha Trust"), last.paragraphs());
+        assertEquals(List.of("Notice version 2026.1.0 · Asha Trust"), last.paragraphs());
     }
 
     @Test
@@ -438,10 +444,9 @@ public class NoticeDocumentComposerTest {
                 document.sections().get(0).paragraphs().get(0));
         NoticeSection referral = section(document, "रेफ़रल");
         assertEquals("हम आपको ज़िला अस्पताल भेज सकते हैं।", referral.paragraphs().get(1));
-        assertEquals("हि This covers: गर्भावस्था.", referral.paragraphs().get(2));
-        assertTrue(section(document, "जांच").paragraphs().contains("हि Information: हि Full name; हि Age or date of birth; हि Phone number; राशन की दुकान"));
+        assertTrue(section(document, "जांच").paragraphs().contains("हि Information: हि Full name; हि Age or date of birth; हि Phone number; राशन की दुकान."));
         assertTrue(section(document, "हि Withdrawing consent").paragraphs().get(0).contains("हि tell your आशा"));
-        assertEquals(List.of("हि Notice version 2026.1.0 · व्यक्ति · आशा ट्रस्ट"), document.sections().get(document.sections().size() - 1).paragraphs());
+        assertEquals(List.of("हि Notice version 2026.1.0 · आशा ट्रस्ट"), document.sections().get(document.sections().size() - 1).paragraphs());
         assertEquals(List.of("आशा ट्रस्ट", "Ravi Kumar", "डेटा सुरक्षा अधिकारी", "+919876543210", "dpo@ashatrust.org", "https://ashatrust.org"),
                 section(document, "हि Contact").items());
     }
@@ -478,6 +483,7 @@ public class NoticeDocumentComposerTest {
         english.forEach((key, value) -> hindi.put(key, value instanceof String text ? "हि " + text : value));
         hindi.put("list.separator", "; ");
         hindi.put("list.join.or", "{{first}} या {{last}}");
+        hindi.put("notice.law", english.get("notice.law")); // marked only at the start, so it sits inside the marked retention sentence
         whenWording(Locale.hi_IN, hindi);
         Map<String, Object> contact = contact();
         contact.put("translations", Map.of("hi_IN", Map.of(

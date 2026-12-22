@@ -19,7 +19,8 @@
       "CHRONIC_CARE": {
         "placeholders": [
           "conditions"
-        ]
+        ],
+        "conditionsJoin": "and"
       },
       "MATERNAL_CHILD": {
         "placeholders": []
@@ -30,7 +31,8 @@
       "COUNSELLING": {
         "placeholders": [
           "conditions"
-        ]
+        ],
+        "conditionsJoin": "and"
       },
       "NUTRITION": {
         "placeholders": []
@@ -759,7 +761,7 @@
       "tagGroup.PROCESSING_METHOD": "Processing method",
       "disclosureSentence.AI_ASSISTED_CHECK": "A computer program (AI) helps with this. A health worker or doctor always makes the final decision.",
       "tags.AUTOMATIC_RISK_SCORE": "Automatic risk score",
-      "disclosureSentence.AUTOMATIC_RISK_SCORE": "The app works out a risk score from your answers. A {{staff}} checks it.",
+      "disclosureSentence.AUTOMATIC_RISK_SCORE": "The app works out a risk score from your answers. Your {{staff}} checks it.",
       "tags.PHOTOS_TAKEN": "Photos taken",
       "disclosureSentence.PHOTOS_TAKEN": "We take photos as part of this.",
       "tags.AUDIO_RECORDED": "Audio recorded",
@@ -885,11 +887,12 @@
       "notice.heading.complaints": "Complaints",
       "notice.complaints": "If you have a complaint, contact us first. If you are not happy with our reply, you can complain to the Data Protection Board of India.",
       "notice.heading.contact": "Contact",
-      "notice.covers": "This covers: {{forms}}.",
-      "notice.information": "Information: {{items}}",
-      "notice.version": "Notice version {{label}} · {{type}} · {{org}}",
-      "notice.conditionsFallback": "the conditions in this purpose",
+      "notice.information": "Information: {{items}}.",
+      "notice.version": "Notice version {{label}} · {{org}}",
+      "notice.conditionsFallback": "health problems",
+      "notice.law": "unless a law requires us to keep it longer",
       "list.join.or": "{{first}} or {{last}}",
+      "list.join.and": "{{first}} and {{last}}",
       "list.separator": ", ",
       "withdrawalNotice.heading": "Withdrawing your consent",
       "withdrawalNotice.stops": "If you withdraw, we will {{effect}}.",
