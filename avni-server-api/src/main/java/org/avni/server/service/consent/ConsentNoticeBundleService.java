@@ -86,6 +86,9 @@ public class ConsentNoticeBundleService {
             }
             boolean changed = isNew;
             if (!voided) {
+                if (name.length() > ConsentPersonalDataItemService.MAX_NAME)
+                    throw new BadRequestError("Personal data item \"%s…\" (%s) can't be merged: its name is longer than %d characters",
+                            name.substring(0, 40), incoming.uuid(), ConsentPersonalDataItemService.MAX_NAME);
                 ConsentPersonalDataItem sameName = dataItemRepository.findFirstByOrganisationIdAndNameIgnoreCaseAndIsVoidedFalse(organisationId, name);
                 if (sameName != null && !sameName.getUuid().equals(incoming.uuid()))
                     throw new BadRequestError("Personal data item %s (%s) can't be merged: this organisation already has a personal data item named %s",

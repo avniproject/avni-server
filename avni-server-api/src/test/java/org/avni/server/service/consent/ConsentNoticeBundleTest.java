@@ -319,6 +319,20 @@ public class ConsentNoticeBundleTest extends AbstractControllerIntegrationTest {
         assertEquals(List.of("c-item"), jdbcTemplate.queryForList("select uuid from consent_personal_data_item where organisation_id = ?", String.class, c.getOrganisationId()));
     }
 
+    @Test
+    public void dataItemWithANameLongerThan255CharactersIsRefusedNamingIt() throws Exception {
+        TestDataSetupService.TestOrganisationData c = destination();
+        String longName = "Ration shop visits " + "x".repeat(250);
+        ConsentPersonalDataItemContract[] items = {new ConsentPersonalDataItemContract("long-item", longName, "LIVELIHOODS", false, null, null)};
+
+        BadRequestError refused = assertThrows(BadRequestError.class, () -> bundleService().saveDataItemsFromBundle(items));
+
+        assertEquals("Personal data item \"Ration shop visits xxxxxxxxxxxxxxxxxxxxx…\" (long-item) can't be merged: its name is longer than 255 characters",
+                refused.getMessage());
+        setUser(userRepository.getDefaultSuperAdmin());
+        assertEquals(List.of(), jdbcTemplate.queryForList("select uuid from consent_personal_data_item where organisation_id = ?", String.class, c.getOrganisationId()));
+    }
+
     /**
      * The destination is a child organisation that sees its parent's Person subject type but does not use it: the
      * entry is refused, and no draft is started for it.
