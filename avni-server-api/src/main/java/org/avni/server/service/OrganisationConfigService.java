@@ -163,7 +163,11 @@ public class OrganisationConfigService implements NonScopeAwareService {
     }
 
     public Object getDataProtectionContact(Organisation organisation) {
-        OrganisationConfig organisationConfig = organisationConfigRepository.findByOrganisationId(organisation.getId());
+        return getDataProtectionContact(organisation.getId());
+    }
+
+    public Object getDataProtectionContact(Long organisationId) {
+        OrganisationConfig organisationConfig = organisationConfigRepository.findByOrganisationId(organisationId);
         JsonObject settings = organisationConfig == null ? null : organisationConfig.getSettings();
         return settings == null ? null : settings.get(DataProtectionContactValidator.KEY);
     }

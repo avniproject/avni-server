@@ -56,7 +56,7 @@ public class ConsentNoticeVersionServiceTest {
         completenessService = mock(NoticeCompletenessService.class);
         organisationConfigService = mock(OrganisationConfigService.class);
         service = new ConsentNoticeVersionService(versionRepository, publishedRepository, subjectTypeRepository, templateSetService, accessControlService,
-                completenessService, organisationConfigService, new NoticeDocumentComposer(), parts);
+                completenessService, organisationConfigService, composer(), parts);
 
         organisation = new Organisation();
         organisation.setId(ORG_ID);
@@ -387,6 +387,17 @@ public class ConsentNoticeVersionServiceTest {
     @Test
     public void unknownVersionIsNotFound() {
         assertThrows(EntityNotFoundException.class, () -> service.publish("nothing", "2026.1.0", true));
+    }
+
+    /**
+     * The text itself is NoticeDocumentComposerTest's; here any version composes to one short document.
+     */
+    private static NoticeDocumentComposer composer() {
+        NoticeDocumentComposer composer = mock(NoticeDocumentComposer.class);
+        when(composer.compose(any(ConsentNoticeVersion.class), any(String.class), any(org.avni.server.domain.Locale.class)))
+                .thenReturn(NoticeDocument.of(List.of(new NoticeSection("Notice", List.of("Text"), List.of())),
+                        List.of(new NoticeSection("Withdrawing", List.of("Text"), List.of()))));
+        return composer;
     }
 
     private ConsentNoticeVersion draftToPublish() {
