@@ -2,7 +2,12 @@ package org.avni.server.service;
 
 import org.avni.server.dao.DownloadableContentRepository;
 import org.avni.server.dao.SubjectTypeRepository;
+import org.avni.server.dao.OperationalEncounterTypeRepository;
+import org.avni.server.dao.consent.ConsentNoticePurposeLinkRepository;
+import org.avni.server.dao.consent.ConsentNoticePurposeRepository;
+import org.avni.server.dao.consent.ConsentNoticeRecipientRepository;
 import org.avni.server.dao.consent.ConsentNoticeVersionRepository;
+import org.avni.server.dao.consent.ConsentPersonalDataItemRepository;
 import org.avni.server.dao.consent.PublishedConsentNoticeRepository;
 import org.junit.Test;
 import org.mockito.Mockito;
@@ -114,6 +119,48 @@ public class OrganisationServiceDeleteRegistryTest {
         assertTrue("PublishedConsentNoticeRepository must be in getMetadataJpaRepositories()", repositories.contains(published));
         assertTrue(repositories.indexOf(published) < repositories.indexOf(versions));
         assertTrue(repositories.indexOf(versions) < repositories.indexOf(subjectTypes));
+    }
+
+    @Test
+    public void metadataTableListDeletesNoticePartsBeforeVersionsAndTypes() throws Exception {
+        List<String> list = invokeTableList("getMetadataJpaTableList");
+        List<String> parts = List.of("consent_notice_purpose_link", "consent_notice_recipient", "consent_notice_purpose", "consent_personal_data_item");
+        for (int i = 0; i < parts.size(); i++) {
+            assertTrue(parts.get(i) + " must be in the metadata table list", list.contains(parts.get(i)));
+            if (i > 0) assertTrue(parts.get(i - 1) + " before " + parts.get(i), list.indexOf(parts.get(i - 1)) < list.indexOf(parts.get(i)));
+        }
+        assertTrue("links reference encounter types, programmes and subject types",
+                list.indexOf("consent_notice_purpose_link") < list.indexOf("operational_encounter_type"));
+        assertTrue("purposes reference their version", list.indexOf("consent_notice_purpose") < list.indexOf("consent_notice_version"));
+        assertTrue(list.indexOf("consent_notice_recipient") < list.indexOf("consent_notice_version"));
+    }
+
+    @Test
+    public void metadataJpaRepositoriesDeleteNoticePartsBeforeVersionsAndTypes() throws Exception {
+        ConsentNoticePurposeLinkRepository links = Mockito.mock(ConsentNoticePurposeLinkRepository.class);
+        ConsentNoticeRecipientRepository recipients = Mockito.mock(ConsentNoticeRecipientRepository.class);
+        ConsentNoticePurposeRepository purposes = Mockito.mock(ConsentNoticePurposeRepository.class);
+        ConsentPersonalDataItemRepository items = Mockito.mock(ConsentPersonalDataItemRepository.class);
+        OperationalEncounterTypeRepository operationalEncounterTypes = Mockito.mock(OperationalEncounterTypeRepository.class);
+        ConsentNoticeVersionRepository versions = Mockito.mock(ConsentNoticeVersionRepository.class);
+        OrganisationService svc = Mockito.mock(OrganisationService.class, Mockito.CALLS_REAL_METHODS);
+        setField(svc, "consentNoticePurposeLinkRepository", links);
+        setField(svc, "consentNoticeRecipientRepository", recipients);
+        setField(svc, "consentNoticePurposeRepository", purposes);
+        setField(svc, "consentPersonalDataItemRepository", items);
+        setField(svc, "operationalEncounterTypeRepository", operationalEncounterTypes);
+        setField(svc, "consentNoticeVersionRepository", versions);
+
+        Method m = OrganisationService.class.getDeclaredMethod("getMetadataJpaRepositories");
+        m.setAccessible(true);
+        List<JpaRepository> repositories = Arrays.asList((JpaRepository[]) m.invoke(svc));
+
+        List<JpaRepository> order = List.of(links, recipients, purposes, items, operationalEncounterTypes);
+        for (int i = 0; i < order.size(); i++) {
+            assertTrue("missing " + i, repositories.contains(order.get(i)));
+            if (i > 0) assertTrue("order " + i, repositories.indexOf(order.get(i - 1)) < repositories.indexOf(order.get(i)));
+        }
+        assertTrue(repositories.indexOf(purposes) < repositories.indexOf(versions));
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {

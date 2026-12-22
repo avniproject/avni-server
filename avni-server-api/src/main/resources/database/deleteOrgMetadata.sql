@@ -1,4 +1,8 @@
 -- Doesn't delete the organisation itself
+delete from consent_notice_purpose_link where organisation_id = :orgId;
+delete from consent_notice_recipient where organisation_id = :orgId;
+delete from consent_notice_purpose where organisation_id = :orgId;
+delete from consent_personal_data_item where organisation_id = :orgId;
 delete from operational_program where organisation_id = :orgId;
 delete from organisation_config where organisation_id = :orgId;
 delete from program where organisation_id = :orgId;

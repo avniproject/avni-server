@@ -82,6 +82,22 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
     private TestWebContextService testWebContextService;
     @Autowired
     private org.avni.server.service.OrganisationService organisationService;
+    @Autowired
+    private org.avni.server.service.consent.ConsentNoticeTreeService treeService;
+    @Autowired
+    private org.avni.server.service.consent.ConsentPersonalDataItemService personalDataItemService;
+    @Autowired
+    private org.avni.server.service.builder.TestProgramService testProgramService;
+    @Autowired
+    private org.avni.server.service.builder.TestEncounterTypeService testEncounterTypeService;
+    @Autowired
+    private org.avni.server.dao.consent.ConsentNoticePurposeLinkRepository purposeLinkRepository;
+    @Autowired
+    private org.avni.server.dao.consent.ConsentNoticeRecipientRepository recipientRepository;
+    @Autowired
+    private org.avni.server.dao.consent.ConsentNoticePurposeRepository purposeRepository;
+    @Autowired
+    private org.avni.server.dao.consent.ConsentPersonalDataItemRepository dataItemRepository;
 
     private TestDataSetupService.TestOrganisationData organisationData;
     private SubjectType subjectType;
@@ -427,12 +443,79 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
         cloneOf(liveNotice());
 
         asAdmin();
+        // avniproject/avni-server#1140's parts go first, as getMetadataJpaRepositories lists them
+        purposeLinkRepository.deleteAllInBatch();
+        recipientRepository.deleteAllInBatch();
+        purposeRepository.deleteAllInBatch();
+        dataItemRepository.deleteAllInBatch();
         publishedRepository.deleteAllInBatch();
         versionRepository.deleteAllInBatch();
 
         assertNoNoticesLeftFor(organisationData.getOrganisationId(), false);
         assertEquals(Integer.valueOf(1), jdbcTemplate.queryForObject("select count(*)::int from public.published_consent_notice where organisation_id = ?", Integer.class, parent.getOrganisationId()));
         assertEquals(Integer.valueOf(1), jdbcTemplate.queryForObject("select count(*)::int from public.consent_notice_version where organisation_id = ?", Integer.class, parent.getOrganisationId()));
+    }
+
+    /**
+     * Delete metadata with every kind of notice part present: data items, a draft whose purpose covers a programme and
+     * an encounter type, recipients, and a published version (avniproject/avni-server#1140, Testing Gotcha 3).
+     */
+    @Test
+    public void deleteMetadataWorksWithNoticePartsPresent() {
+        PublishedConsentNotice first = publishFirst();
+        ConsentNoticeVersion draft = cloneOf(first);
+        org.avni.server.domain.Program pregnancy = testProgramService.addProgram(new org.avni.server.domain.factory.metadata.ProgramBuilder()
+                .withName("Pregnancy").withUuid(java.util.UUID.randomUUID().toString()).build(), subjectType);
+        org.avni.server.domain.EncounterType visit = testEncounterTypeService.addGeneralEncounterTypeAndGetFormMapping("Home visit", subjectType).getEncounterType();
+        org.avni.server.web.request.consent.ConsentNoticeTreeContract tree = TestConsentNoticeService.completeTree(service.get(draft.getUuid()).getVersion(), subjectType.getUuid());
+        var purpose = tree.purposes().get(0);
+        treeService.save(draft.getUuid(), new org.avni.server.web.request.consent.ConsentNoticeTreeContract(tree.version(), null, tree.domain(), tree.headingCode(),
+                tree.retentionCount(), tree.retentionUnit(), tree.retentionTrigger(), tree.withdrawalChannels(), tree.withdrawalEffect(), tree.replyDays(),
+                List.of(new org.avni.server.web.request.consent.ConsentNoticeTreeContract.PurposeContract(purpose.uuid(), purpose.name(), purpose.categoryCode(),
+                        null, purpose.dataItemCodes(), List.of(dataItem()), purpose.tagCodes(),
+                        List.of(new org.avni.server.web.request.consent.ConsentNoticeTreeContract.LinkContract(null, pregnancy.getUuid(), null),
+                                new org.avni.server.web.request.consent.ConsentNoticeTreeContract.LinkContract(null, null, visit.getUuid())), null)),
+                tree.recipients()));
+        Map<String, Object> templateSetBefore = jdbcTemplate.queryForMap("select * from public.consent_template_set where id = ?", templateSet.getId());
+
+        resetMetadataOf(organisationData.getOrganisationId());
+
+        assertNoNoticesLeftFor(organisationData.getOrganisationId());
+        assertEquals(templateSetBefore, jdbcTemplate.queryForMap("select * from public.consent_template_set where id = ?", templateSet.getId()));
+    }
+
+    /**
+     * Delete data leaves notices alone: they are metadata.
+     */
+    @Test
+    public void deleteDataWorksWithNoticePartsPresent() {
+        PublishedConsentNotice first = publishFirst();
+        ConsentNoticeVersion draft = cloneOf(first);
+        dataItem();
+        setUser(userRepository.getDefaultSuperAdmin());
+        Map<String, Object> counts = noticeCounts(organisationData.getOrganisationId());
+        asAdmin();
+
+        organisationService.deleteTransactionalData(organisationRepository.findOne(organisationData.getOrganisationId()));
+
+        setUser(userRepository.getDefaultSuperAdmin());
+        assertEquals(counts, noticeCounts(organisationData.getOrganisationId()));
+        assertEquals("draft", versionRow(draft.getUuid()).get("status"));
+    }
+
+    private String dataItem() {
+        asAdmin();
+        return personalDataItemService.create(new org.avni.server.web.request.consent.ConsentPersonalDataItemContract(null, "Ration card", "ID_NUMBERS", false, null, null)).getUuid();
+    }
+
+    private Map<String, Object> noticeCounts(Long organisationId) {
+        return jdbcTemplate.queryForMap("select (select count(*) from consent_notice_version where organisation_id = ?) versions," +
+                " (select count(*) from published_consent_notice where organisation_id = ?) notices," +
+                " (select count(*) from consent_notice_purpose where organisation_id = ?) purposes," +
+                " (select count(*) from consent_notice_purpose_link where organisation_id = ?) links," +
+                " (select count(*) from consent_notice_recipient where organisation_id = ?) recipients," +
+                " (select count(*) from consent_personal_data_item where organisation_id = ?) items",
+                organisationId, organisationId, organisationId, organisationId, organisationId, organisationId);
     }
 
     private PublishedConsentNotice liveNotice() {
@@ -461,6 +544,8 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
         setUser(userRepository.getDefaultSuperAdmin());
         assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from public.published_consent_notice where organisation_id = ?", Integer.class, organisationId));
         assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from public.consent_notice_version where organisation_id = ?", Integer.class, organisationId));
+        for (String table : List.of("consent_notice_purpose_link", "consent_notice_recipient", "consent_notice_purpose", "consent_personal_data_item"))
+            assertEquals(table, Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from public." + table + " where organisation_id = ?", Integer.class, organisationId));
         if (subjectTypesToo)
             assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from public.subject_type where organisation_id = ?", Integer.class, organisationId));
     }

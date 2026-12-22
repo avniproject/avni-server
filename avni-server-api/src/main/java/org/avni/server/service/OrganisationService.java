@@ -13,7 +13,11 @@ import org.avni.server.application.Form;
 import org.avni.server.application.FormMapping;
 import org.avni.server.dao.*;
 import org.avni.server.dao.application.*;
+import org.avni.server.dao.consent.ConsentNoticePurposeLinkRepository;
+import org.avni.server.dao.consent.ConsentNoticePurposeRepository;
+import org.avni.server.dao.consent.ConsentNoticeRecipientRepository;
 import org.avni.server.dao.consent.ConsentNoticeVersionRepository;
+import org.avni.server.dao.consent.ConsentPersonalDataItemRepository;
 import org.avni.server.dao.consent.PublishedConsentNoticeRepository;
 import org.avni.server.dao.externalSystem.ExternalSystemConfigRepository;
 import org.avni.server.dao.individualRelationship.*;
@@ -195,6 +199,10 @@ public class OrganisationService {
     private final DownloadableContentRepository downloadableContentRepository;
     private final PublishedConsentNoticeRepository publishedConsentNoticeRepository;
     private final ConsentNoticeVersionRepository consentNoticeVersionRepository;
+    private final ConsentNoticePurposeLinkRepository consentNoticePurposeLinkRepository;
+    private final ConsentNoticeRecipientRepository consentNoticeRecipientRepository;
+    private final ConsentNoticePurposeRepository consentNoticePurposeRepository;
+    private final ConsentPersonalDataItemRepository consentPersonalDataItemRepository;
     private final ModelKeyRepository modelKeyRepository;
     private final OrgStorageCredentialRepository orgStorageCredentialRepository;
 
@@ -296,7 +304,9 @@ public class OrganisationService {
                                GroupDashboardService groupDashboardService, CustomQueryService customQueryService, StorageManagementConfigRepository storageManagementConfigRepository, LocationService locationService, CatchmentService catchmentService, CustomCardConfigRepository customCardConfigRepository, DownloadableContentRepository downloadableContentRepository, ModelKeyRepository modelKeyRepository, OrgStorageCredentialRepository orgStorageCredentialRepository,
                                CalendarRepository calendarRepository, CalendarDateMarkerRepository calendarDateMarkerRepository, AttendanceTypeRepository attendanceTypeRepository,
                                SessionRepository sessionRepository, AttendanceRecordRepository attendanceRecordRepository,
-                               PublishedConsentNoticeRepository publishedConsentNoticeRepository, ConsentNoticeVersionRepository consentNoticeVersionRepository) {
+                               PublishedConsentNoticeRepository publishedConsentNoticeRepository, ConsentNoticeVersionRepository consentNoticeVersionRepository,
+                               ConsentNoticePurposeLinkRepository consentNoticePurposeLinkRepository, ConsentNoticeRecipientRepository consentNoticeRecipientRepository,
+                               ConsentNoticePurposeRepository consentNoticePurposeRepository, ConsentPersonalDataItemRepository consentPersonalDataItemRepository) {
         this.formRepository = formRepository;
         this.addressLevelTypeRepository = addressLevelTypeRepository;
         this.locationRepository = locationRepository;
@@ -402,6 +412,10 @@ public class OrganisationService {
         this.downloadableContentRepository = downloadableContentRepository;
         this.publishedConsentNoticeRepository = publishedConsentNoticeRepository;
         this.consentNoticeVersionRepository = consentNoticeVersionRepository;
+        this.consentNoticePurposeLinkRepository = consentNoticePurposeLinkRepository;
+        this.consentNoticeRecipientRepository = consentNoticeRecipientRepository;
+        this.consentNoticePurposeRepository = consentNoticePurposeRepository;
+        this.consentPersonalDataItemRepository = consentPersonalDataItemRepository;
         this.modelKeyRepository = modelKeyRepository;
         this.orgStorageCredentialRepository = orgStorageCredentialRepository;
         this.calendarRepository = calendarRepository;
@@ -529,6 +543,12 @@ public class OrganisationService {
                 answerConceptMigrationRepository,
                 conceptAnswerRepository,
                 conceptRepository,
+                // A notice's parts (avniproject/avni-server#1140): links reference programmes, encounter types and
+                // subject types, and every part references its version
+                consentNoticePurposeLinkRepository,
+                consentNoticeRecipientRepository,
+                consentNoticePurposeRepository,
+                consentPersonalDataItemRepository,
                 operationalEncounterTypeRepository,
                 encounterTypeRepository,
                 operationalProgramRepository,
@@ -580,6 +600,10 @@ public class OrganisationService {
                 "answer_concept_migration",
                 "concept_answer",
                 "concept",
+                "consent_notice_purpose_link",
+                "consent_notice_recipient",
+                "consent_notice_purpose",
+                "consent_personal_data_item",
                 "operational_encounter_type",
                 "encounter_type",
                 "operational_program",
