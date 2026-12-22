@@ -17,8 +17,10 @@ import java.util.*;
  * {@link ConsentNoticeTreeService#read(ConsentNoticeVersion)}), the version's Avni wording set in that language, the
  * organisation's data protection contact and the organisation's translations of form names. It only reads.
  * <p>
- * The text depends on nothing else: no dates, ids or organisation, so the same notice in two organisations is the same
- * text with the same hash. Any wording the server can't fill refuses the whole notice, naming the key.
+ * The text depends on nothing else: no dates or ids. The organisation appears only through its data protection contact
+ * (its public name, in the opening and the version line, and the contact section), so two organisations with the same
+ * contact publish the same notice as the same text with the same hash. Any wording the server can't fill refuses the
+ * whole notice, naming the key.
  */
 @Service
 public class NoticeDocumentComposer {
