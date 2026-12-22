@@ -426,6 +426,33 @@ public class NoticeDocumentComposerTest {
         }
     }
 
+    /**
+     * The phone draws notice text as plain text (avni-client#2276), so what an implementer typed is shown as typed:
+     * markup is neither stripped nor interpreted.
+     */
+    @Test
+    public void whatTheImplementerTypedIsCopiedAsTyped() {
+        ConsentNoticeTree tree = tree();
+        tree.purposes().get(0).setName("<b>Screening</b>");
+        tree.purposes().get(1).setName("**Referral**");
+        tree.purposes().get(1).setDetail("<i>We may</i> refer you to **the district hospital**.");
+        tree.recipients().get(1).setNames("<b>Health</b> **Department**");
+        tree.orgDataItemsByUuid().get("item-1").setName("**Ration** <u>shop</u> visits");
+        Map<String, Object> contact = contact();
+        contact.put("name", "<b>Ravi</b> **Kumar**");
+        when(organisationConfigService.getDataProtectionContact(any(Long.class))).thenReturn(contact);
+
+        NoticeDocument document = compose(tree);
+
+        assertEquals("<b>Screening</b>", document.sections().get(2).heading());
+        assertEquals("**Referral**", document.sections().get(3).heading());
+        assertEquals("<i>We may</i> refer you to **the district hospital**.", document.sections().get(3).paragraphs().get(1));
+        assertEquals("Information: Full name, Age or date of birth, Phone number, **Ration** <u>shop</u> visits.", document.sections().get(2).paragraphs().get(1));
+        assertEquals("The government department (<b>Health</b> **Department**), for: <b>Screening</b>.",
+                section(document, "Who we share it with").items().get(1));
+        assertEquals("<b>Ravi</b> **Kumar**", section(document, "Contact").items().get(1));
+    }
+
     @Test
     public void documentJsonIsWhatThePhoneReads() {
         JsonObject json = compose(tree()).toJson();
