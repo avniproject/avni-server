@@ -188,10 +188,24 @@ public class SubjectTypeConsentSwitchTest extends AbstractControllerIntegrationT
     public void switchOnRefusedForGroupHouseholdAndUserSubjectTypes() throws Exception {
         for (Subject type : List.of(Subject.Group, Subject.Household, Subject.User)) {
             SubjectType other = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity().setName("A " + type).setType(type).build());
-            for (boolean on : List.of(true, false)) {
-                assertRefused(other, switchBody(on, true, false), 400, "Consent can only be set up for Person and Individual subject types.");
-            }
+            assertRefused(other, switchBody(true, true, false), 400, "Consent can only be set up for Person and Individual subject types.");
         }
+    }
+
+    // A subject type changed to Household by an older path, with consent still on, can always be switched off.
+    @Test
+    public void switchOffSucceedsForAHouseholdWithConsentOn() throws Exception {
+        SubjectType household = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity().setName("A Household").setType(Subject.Household).build());
+        SubjectType stored = subjectTypeRepository.findByUuid(household.getUuid());
+        stored.setSettings(new JsonObject().with("consentRequired", true).with("consentSwitchedOnDateTime", D));
+        subjectTypeRepository.save(stored);
+
+        mockMvc.perform(put(switchPath(household)).contentType(MediaType.APPLICATION_JSON).content(switchBody(false, false, false)))
+                .andExpect(status().isOk());
+
+        JsonObject settings = subjectTypeRepository.findByUuid(household.getUuid()).getSettings();
+        assertEquals(false, settings.get("consentRequired"));
+        assertEquals(D, settings.get("consentSwitchedOnDateTime"));
     }
 
     @Test
