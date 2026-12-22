@@ -1,4 +1,4 @@
-TRUNCATE consent_template_set_language, consent_template_set;
+TRUNCATE published_consent_notice, consent_notice_version, consent_template_set_language, consent_template_set;
 DELETE FROM checklist_item where 1 = 1;
 DELETE FROM checklist where 1 = 1;
 DELETE FROM checklist_item_detail where 1 = 1;
