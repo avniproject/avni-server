@@ -17,6 +17,7 @@ import org.avni.server.web.request.consent.ConsentNoticeTreeContract;
 import org.avni.server.web.request.consent.ConsentNoticeTreeContract.LinkContract;
 import org.avni.server.web.request.consent.ConsentNoticeTreeContract.PurposeContract;
 import org.avni.server.web.request.consent.ConsentNoticeTreeContract.RecipientContract;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,6 +39,7 @@ public class ConsentNoticeTreeService {
     private final ConsentPersonalDataItemRepository dataItemRepository;
     private final ConsentTemplateSetService templateSetService;
     private final ConsentNoticeTreeChecks checks;
+    // Lazy: ConsentNoticeVersionService calls this service's parts hook (ConsentNoticeElementParts) in turn
     private final ConsentNoticeVersionService versionService;
     private final ConsentNoticeVersionRepository versionRepository;
     private final AccessControlService accessControlService;
@@ -54,7 +56,7 @@ public class ConsentNoticeTreeService {
     public ConsentNoticeTreeService(ConsentNoticePurposeRepository purposeRepository, ConsentNoticePurposeLinkRepository linkRepository,
                                     ConsentNoticeRecipientRepository recipientRepository, ConsentPersonalDataItemRepository dataItemRepository,
                                     ConsentTemplateSetService templateSetService, ConsentNoticeTreeChecks checks,
-                                    ConsentNoticeVersionService versionService, ConsentNoticeVersionRepository versionRepository,
+                                    @Lazy ConsentNoticeVersionService versionService, ConsentNoticeVersionRepository versionRepository,
                                     AccessControlService accessControlService, OperationalTypeCheck operationalTypeCheck) {
         this.versionService = versionService;
         this.versionRepository = versionRepository;

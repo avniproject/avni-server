@@ -6,7 +6,12 @@ import org.avni.server.domain.Organisation;
 import org.avni.server.domain.User;
 import org.avni.server.domain.consent.ConsentTemplateSet;
 import org.avni.server.service.OrganisationConfigService;
+import org.avni.server.domain.SubjectType;
+import org.avni.server.domain.consent.ConsentNoticeVersion;
+import org.avni.server.service.consent.ConsentNoticeTreeService;
+import org.avni.server.service.consent.ConsentNoticeVersionService;
 import org.avni.server.service.consent.ConsentTemplateSetService;
+import org.avni.server.web.request.consent.ConsentNoticeTreeContract;
 import org.avni.server.web.TestWebContextService;
 import org.avni.server.util.ObjectMapperSingleton;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +22,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.UUID;
 import java.util.Map;
 
 /**
@@ -33,6 +40,41 @@ public class TestConsentNoticeService {
     private UserRepository userRepository;
     @Autowired
     private OrganisationConfigService organisationConfigService;
+    @Autowired
+    private ConsentNoticeVersionService versionService;
+    @Autowired
+    private ConsentNoticeTreeService treeService;
+
+    /**
+     * A new draft for the subject type with every part a publish needs, saved through the whole-draft save. The
+     * caller is an organisation admin and notice.v1 is released.
+     */
+    public ConsentNoticeVersion publishableDraft(SubjectType subjectType) {
+        return complete(versionService.createDraft(subjectType));
+    }
+
+    /**
+     * Fills an existing draft with every part a publish needs.
+     */
+    public ConsentNoticeVersion complete(ConsentNoticeVersion draft) {
+        treeService.save(draft.getUuid(), completeTree(versionService.get(draft.getUuid()).getVersion(), draft.getSubjectType().getUuid()));
+        return versionService.get(draft.getUuid());
+    }
+
+    /**
+     * One screening purpose covering the subject type's registration, a health provider serving it, five years after
+     * the last visit, the field worker and phone channels, and a 30-day reply.
+     */
+    public static ConsentNoticeTreeContract completeTree(int version, String subjectTypeUuid) {
+        String purposeUuid = UUID.randomUUID().toString();
+        return new ConsentNoticeTreeContract(version, null, "HEALTH", "BEFORE_WE_REGISTER_YOU", 5, "YEARS", "LAST_VISIT",
+                List.of("FIELD_WORKER", "PHONE"), "STOP_NEW_AND_SERVICES", 30,
+                List.of(new ConsentNoticeTreeContract.PurposeContract(purposeUuid, "Screening and early detection", "SCREENING", null,
+                        List.of("FULL_NAME", "PHONE_NUMBER"), List.of(), List.of("ORAL_CANCER", "SCREENING"),
+                        List.of(new ConsentNoticeTreeContract.LinkContract(subjectTypeUuid, null, null)), null)),
+                List.of(new ConsentNoticeTreeContract.RecipientContract(UUID.randomUUID().toString(), "HEALTH_PROVIDER", "District hospital",
+                        List.of(purposeUuid), null)));
+    }
 
     public ConsentTemplateSet releaseWordingSet(String name, User returnTo) {
         testWebContextService.setUser(userRepository.getDefaultSuperAdmin());

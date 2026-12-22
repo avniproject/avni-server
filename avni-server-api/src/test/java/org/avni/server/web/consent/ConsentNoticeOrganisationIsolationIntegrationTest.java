@@ -69,7 +69,7 @@ public class ConsentNoticeOrganisationIsolationIntegrationTest extends AbstractC
         a = testDataSetupService.setupOrganisation("noticeorga");
         b = testDataSetupService.setupOrganisation("noticeorgb");
         c = testDataSetupService.setupOrganisation("noticeorgc");
-        testConsentNoticeService.releaseWordingSet("notice.v1", null);
+        testConsentNoticeService.releaseNoticeV1(null);
         jdbcTemplate.update("update public.organisation set parent_organisation_id = ? where id = ?", a.getOrganisationId(), c.getOrganisationId());
         Long groupId = jdbcTemplate.queryForObject("insert into public.organisation_group (name, db_user, account_id) select 'Notice group', 'notice_group_login', account_id from public.organisation where id = ? returning id",
                 Long.class, a.getOrganisationId());
@@ -96,7 +96,7 @@ public class ConsentNoticeOrganisationIsolationIntegrationTest extends AbstractC
     @Test
     public void organisationsInAGroupPublishSeparately() throws Exception {
         asAdmin(a);
-        ConsentNoticeVersion draft = service.createDraft(aPerson.getUuid());
+        ConsentNoticeVersion draft = testConsentNoticeService.publishableDraft(aPerson);
         service.publish(draft.getUuid(), "2026.1.0", true);
 
         asAdmin(b);
@@ -123,7 +123,7 @@ public class ConsentNoticeOrganisationIsolationIntegrationTest extends AbstractC
     @Test
     public void childSeesNoneOfParentsNotices() throws Exception {
         asAdmin(a);
-        PublishedConsentNotice live = service.publish(service.createDraft(aPerson.getUuid()).getUuid(), "2026.1.0", true);
+        PublishedConsentNotice live = service.publish(testConsentNoticeService.publishableDraft(aPerson).getUuid(), "2026.1.0", true);
         ConsentNoticeVersion aDraft = service.cloneToDraft(live.getConsentNoticeVersion().getUuid());
 
         asAdmin(c);

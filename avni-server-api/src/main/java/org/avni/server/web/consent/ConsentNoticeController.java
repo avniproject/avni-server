@@ -4,6 +4,7 @@ import jakarta.persistence.EntityNotFoundException;
 import org.avni.server.domain.accessControl.AvniAccessException;
 import org.avni.server.domain.consent.ConsentNoticeVersion;
 import org.avni.server.domain.consent.PublishedConsentNotice;
+import org.avni.server.service.consent.ConsentNoticeDomainSample;
 import org.avni.server.service.consent.ConsentNoticeTree;
 import org.avni.server.service.consent.ConsentNoticeTreeService;
 import org.avni.server.service.consent.ConsentNoticeVersionService;
@@ -33,10 +34,12 @@ import java.util.stream.Collectors;
 public class ConsentNoticeController {
     private final ConsentNoticeVersionService versionService;
     private final ConsentNoticeTreeService treeService;
+    private final ConsentNoticeDomainSample domainSample;
 
-    public ConsentNoticeController(ConsentNoticeVersionService versionService, ConsentNoticeTreeService treeService) {
+    public ConsentNoticeController(ConsentNoticeVersionService versionService, ConsentNoticeTreeService treeService, ConsentNoticeDomainSample domainSample) {
         this.versionService = versionService;
         this.treeService = treeService;
+        this.domainSample = domainSample;
     }
 
     @GetMapping
@@ -51,8 +54,11 @@ public class ConsentNoticeController {
     @PostMapping
     @Transactional
     @PreAuthorize(value = "hasAnyAuthority('user')")
-    public Map<String, Object> createDraft(@RequestParam String subjectTypeUuid) {
-        return summary(versionService.createDraft(subjectTypeUuid), null);
+    public Map<String, Object> createDraft(@RequestParam String subjectTypeUuid, @RequestParam(required = false) String domain) {
+        ConsentNoticeVersion draft = versionService.createDraft(subjectTypeUuid);
+        if (domain != null) domainSample.fill(draft, domain);
+        ConsentNoticeTree tree = treeService.read(draft);
+        return withTree(draft, null, tree, treeService.warnings(tree));
     }
 
     @GetMapping("/{uuid}")

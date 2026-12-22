@@ -93,7 +93,7 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
         organisationData = testDataSetupService.setupOrganisation();
         setUser(organisationData.getUser());
         subjectType = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity().setName("Person").build());
-        templateSet = testConsentNoticeService.releaseWordingSet("notice.v1", organisationData.getUser());
+        templateSet = testConsentNoticeService.releaseNoticeV1(organisationData.getUser());
     }
 
     @Test
@@ -419,7 +419,7 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
         asAdmin(parent);
         SubjectType parentPerson = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity().setName("Person").build());
         testConsentNoticeService.giveContact(organisationRepository.findOne(parent.getOrganisationId()));
-        service.publish(service.createDraft(parentPerson.getUuid()).getUuid(), "2026.1.0", true);
+        service.publish(testConsentNoticeService.publishableDraft(parentPerson).getUuid(), "2026.1.0", true);
         setUser(userRepository.getDefaultSuperAdmin());
         jdbcTemplate.update("update public.organisation set parent_organisation_id = ? where id = ?", parent.getOrganisationId(), organisationData.getOrganisationId());
         PublishedConsentNotice first = publishFirst();
@@ -496,7 +496,8 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
                 .andExpect(jsonPath("$[1].publishedNoticeUuid").value(first.getUuid()))
                 .andExpect(jsonPath("$[1].reconsentRequired").value(true))
                 .andExpect(jsonPath("$[1].completeLanguages", contains("en")))
-                .andExpect(jsonPath("$[1].version").value(1))
+                // 2: the draft's parts were saved once (avniproject/avni-server#1140), then it was published
+                .andExpect(jsonPath("$[1].version").value(2))
                 .andReturn();
         List<?> listed = mapper.readValue(result.getResponse().getContentAsString(), List.class);
         assertEquals(List.of("uuid", "subjectTypeUuid", "status", "versionLabel", "versionOrder", "clonedFromUuid", "templateSetUuid", "publishedDateTime",
@@ -537,6 +538,7 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
         asAdmin();
         testConsentNoticeService.giveContact(organisationRepository.findOne(organisationData.getOrganisationId()));
         String uuid = postJson(ROUTE + "?subjectTypeUuid=" + subjectType.getUuid(), null, 200).get("uuid").toString();
+        testConsentNoticeService.complete(service.get(uuid));
 
         Map<?, ?> published = postJson(ROUTE + "/" + uuid + "/publish", Map.of("versionLabel", "2026.1.0", "reconsentRequired", false), 200);
 
@@ -641,7 +643,7 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
     private PublishedConsentNotice publishFirst() {
         asAdmin();
         testConsentNoticeService.giveContact(organisationRepository.findOne(organisationData.getOrganisationId()));
-        ConsentNoticeVersion draft = service.createDraft(subjectType.getUuid());
+        ConsentNoticeVersion draft = testConsentNoticeService.publishableDraft(subjectType);
         return service.publish(draft.getUuid(), "2026.1.0", true);
     }
 
