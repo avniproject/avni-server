@@ -140,6 +140,55 @@ public class ConsentNoticeOrganisationIsolationIntegrationTest extends AbstractC
         assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from public.consent_notice_version where organisation_id = ?", Integer.class, c.getOrganisationId()));
     }
 
+    @Test
+    public void oneDraftRuleCountsOnlyOwnOrganisationForASampleDraft() throws Exception {
+        asAdmin(b);
+        service.createDraft(bPerson.getUuid());
+
+        asAdmin(a);
+        mockMvc.perform(MockMvcRequestBuilders.post(ROUTE).param("subjectTypeUuid", aPerson.getUuid()).param("domain", "HEALTH"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.purposes", hasSize(2)));
+    }
+
+    @Test
+    public void groupMembersDraftIsNotFoundHere() throws Exception {
+        asAdmin(b);
+        ConsentNoticeVersion bDraft = testConsentNoticeService.publishableDraft(bPerson);
+
+        asAdmin(a);
+        mockMvc.perform(get(ROUTE + "/" + bDraft.getUuid())).andExpect(status().isNotFound());
+        mockMvc.perform(MockMvcRequestBuilders.put(ROUTE + "/" + bDraft.getUuid()).contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(TestConsentNoticeService.completeTree(bDraft.getVersion(), bPerson.getUuid()))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Notice version " + bDraft.getUuid() + " not found"));
+        setUser(userRepository.getDefaultSuperAdmin());
+        assertEquals(Integer.valueOf(1), jdbcTemplate.queryForObject("select count(*)::int from public.consent_notice_purpose where organisation_id = ?", Integer.class, b.getOrganisationId()));
+        assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from public.consent_notice_purpose where organisation_id = ?", Integer.class, a.getOrganisationId()));
+    }
+
+    @Test
+    public void groupMembersDataItemCannotBeUsed() throws Exception {
+        asAdmin(b);
+        mockMvc.perform(MockMvcRequestBuilders.post("/web/consentPersonalDataItem").contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(Map.of("uuid", "b-item", "name", "Boat", "groupCode", "LIVELIHOODS", "isSensitive", false)))).andExpect(status().isOk());
+
+        asAdmin(a);
+        ConsentNoticeVersion aDraft = service.createDraft(aPerson.getUuid());
+        var tree = TestConsentNoticeService.completeTree(0, aPerson.getUuid());
+        var purpose = tree.purposes().get(0);
+        var withItem = new org.avni.server.web.request.consent.ConsentNoticeTreeContract(0, null, tree.domain(), tree.headingCode(), tree.retentionCount(),
+                tree.retentionUnit(), tree.retentionTrigger(), tree.withdrawalChannels(), tree.withdrawalEffect(), tree.replyDays(),
+                java.util.List.of(new org.avni.server.web.request.consent.ConsentNoticeTreeContract.PurposeContract(purpose.uuid(), purpose.name(),
+                        purpose.categoryCode(), null, purpose.dataItemCodes(), java.util.List.of("b-item"), purpose.tagCodes(), purpose.links(), null)),
+                tree.recipients());
+        mockMvc.perform(MockMvcRequestBuilders.put(ROUTE + "/" + aDraft.getUuid()).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(withItem)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.problems[0].field").value("orgDataItemUuids"))
+                .andExpect(jsonPath("$.problems[0].message").value("\"b-item\" is not one of this organisation's data items"));
+        mockMvc.perform(get("/web/consentPersonalDataItem")).andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(0)));
+    }
+
     private void asAdmin(TestDataSetupService.TestOrganisationData organisation) {
         User admin = organisation.getUser();
         setUser(admin);
