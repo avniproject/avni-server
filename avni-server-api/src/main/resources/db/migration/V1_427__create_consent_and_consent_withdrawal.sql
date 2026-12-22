@@ -84,11 +84,14 @@ create table consent_withdrawal
 create index consent_individual on consent (individual_id);
 create index consent_org_last_modified on consent (organisation_id, last_modified_date_time, id);
 create index consent_address on consent (address_id);
+-- The phone's pull reads by place and change time.
+create index consent_address_last_modified on consent (address_id, last_modified_date_time);
 create index consent_published_notice on consent (published_consent_notice_id);
 
 create index consent_withdrawal_individual on consent_withdrawal (individual_id);
 create index consent_withdrawal_org_last_modified on consent_withdrawal (organisation_id, last_modified_date_time, id);
 create index consent_withdrawal_address on consent_withdrawal (address_id);
+create index consent_withdrawal_address_last_modified on consent_withdrawal (address_id, last_modified_date_time);
 create index consent_withdrawal_consent on consent_withdrawal (consent_id);
 
 -- The freeze. Only the columns that follow the person and the audit columns change; is_voided only from false to
