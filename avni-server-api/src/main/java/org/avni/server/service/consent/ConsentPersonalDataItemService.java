@@ -10,6 +10,7 @@ import org.avni.server.service.accessControl.AccessControlService;
 import org.avni.server.util.BadRequestError;
 import org.avni.server.domain.util.EntityUtil;
 import org.avni.server.web.request.consent.ConsentPersonalDataItemContract;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +25,9 @@ import java.util.Objects;
  */
 @Service
 public class ConsentPersonalDataItemService {
+    public static final int MAX_NAME = 255;
+    private static final String UUID_RULE = "consent_personal_data_item_uuid_org";
+    private static final String NAME_RULE = "consent_personal_data_item_name";
     private final ConsentPersonalDataItemRepository repository;
     private final ConsentTemplateSetService templateSetService;
     private final AccessControlService accessControlService;
@@ -105,6 +109,7 @@ public class ConsentPersonalDataItemService {
     private ConsentPersonalDataItem write(ConsentPersonalDataItem item, ConsentPersonalDataItemContract contract) {
         String name = contract.name() == null ? "" : contract.name().trim();
         if (name.isEmpty()) throw new BadRequestError("A personal data item needs a name");
+        if (name.length() > MAX_NAME) throw new BadRequestError("A personal data item's name can be at most %d characters", MAX_NAME);
         ConsentPersonalDataItem sameName = repository.findFirstByOrganisationIdAndNameIgnoreCaseAndIsVoidedFalse(organisationId(), name);
         if (sameName != null && !sameName.getUuid().equals(item.getUuid()))
             throw new BadRequestError("A personal data item named %s already exists", name);
@@ -123,8 +128,21 @@ public class ConsentPersonalDataItemService {
         try {
             return repository.saveAndFlush(item);
         } catch (DataIntegrityViolationException e) {
-            throw new NameTaken(name);
+            throw refusal(e, name, item.getUuid());
         }
+    }
+
+    /**
+     * The database's refusal of a save that got past the checks, as the sentence for the rule it broke.
+     */
+    public static RuntimeException refusal(DataIntegrityViolationException e, String name, String uuid) {
+        String rule = null;
+        for (Throwable cause = e; cause != null && rule == null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation) rule = violation.getConstraintName();
+        }
+        if (UUID_RULE.equalsIgnoreCase(rule)) return new UuidTaken(uuid);
+        if (NAME_RULE.equalsIgnoreCase(rule)) return new NameTaken(name);
+        return e;
     }
 
     private static Long organisationId() {

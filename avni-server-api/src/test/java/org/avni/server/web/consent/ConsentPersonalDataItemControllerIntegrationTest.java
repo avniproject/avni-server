@@ -49,6 +49,8 @@ public class ConsentPersonalDataItemControllerIntegrationTest extends AbstractCo
     private UserGroupRepository userGroupRepository;
     @Autowired
     private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private org.avni.server.dao.consent.ConsentPersonalDataItemRepository dataItemRepository;
 
     private TestDataSetupService.TestOrganisationData organisationData;
 
@@ -179,6 +181,53 @@ public class ConsentPersonalDataItemControllerIntegrationTest extends AbstractCo
         perform("POST", ROUTE, item(null, "  ", "ID_NUMBERS", false))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("A personal data item needs a name"));
+    }
+
+    @Test
+    public void nameOver255IsRefused() throws Exception {
+        send("POST", ROUTE, item(null, "x".repeat(255), "ID_NUMBERS", false), 200);
+
+        perform("POST", ROUTE, item(null, "y".repeat(256), "ID_NUMBERS", false))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("A personal data item's name can be at most 255 characters"));
+    }
+
+    /**
+     * Past the checks, the database refuses a second item with a live item's name or a used uuid. Each refusal is
+     * told apart by the rule it broke, so a uuid clash is never blamed on the name.
+     */
+    @Test
+    public void theDatabasesRefusalIsToldApartByTheRuleItBroke() {
+        send0("di-1", "Ration card");
+        org.springframework.dao.DataIntegrityViolationException sameName = refusal("di-2", "RATION card");
+        org.springframework.dao.DataIntegrityViolationException sameUuid = refusal("di-1", "Boat");
+
+        assertEquals("A personal data item named Ration card already exists",
+                org.avni.server.service.consent.ConsentPersonalDataItemService.refusal(sameName, "Ration card", "di-2").getMessage());
+        assertEquals("Personal data item di-1 was already created with different details. Reload the list to see it",
+                org.avni.server.service.consent.ConsentPersonalDataItemService.refusal(sameUuid, "Boat", "di-1").getMessage());
+    }
+
+    private void send0(String uuid, String name) {
+        dataItemRepository.saveAndFlush(newItem(uuid, name));
+    }
+
+    private org.springframework.dao.DataIntegrityViolationException refusal(String uuid, String name) {
+        try {
+            dataItemRepository.saveAndFlush(newItem(uuid, name));
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            return e;
+        }
+        throw new AssertionError("The database accepted " + uuid + " " + name);
+    }
+
+    private static org.avni.server.domain.consent.ConsentPersonalDataItem newItem(String uuid, String name) {
+        org.avni.server.domain.consent.ConsentPersonalDataItem item = new org.avni.server.domain.consent.ConsentPersonalDataItem();
+        item.setUuid(uuid);
+        item.setName(name);
+        item.setGroupCode("ID_NUMBERS");
+        item.updateAudit();
+        return item;
     }
 
     @Test
