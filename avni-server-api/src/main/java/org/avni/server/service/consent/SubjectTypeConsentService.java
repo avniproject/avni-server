@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -45,7 +46,9 @@ public class SubjectTypeConsentService {
 
     public SubjectTypeConsentResponse save(String subjectTypeUuid, SubjectTypeConsentRequest request) {
         SubjectType subjectType = subjectTypeRepository.findByUuid(subjectTypeUuid);
-        if (subjectType == null) throw new ConsentSwitchRefused(HttpStatus.NOT_FOUND, NOT_FOUND);
+        // A parent organisation's subject type is visible to its children but is not theirs to change.
+        if (subjectType == null || !Objects.equals(subjectType.getOrganisationId(), UserContextHolder.getUserContext().getOrganisationId()))
+            throw new ConsentSwitchRefused(HttpStatus.NOT_FOUND, NOT_FOUND);
         // Switching off is always allowed, so a subject type left with consent on is never stuck with it.
         if (request.isConsentRequired()) {
             if (subjectType.isVoided()) throw new ConsentSwitchRefused(HttpStatus.NOT_FOUND, NOT_FOUND);

@@ -81,6 +81,8 @@ public class SubjectTypeConsentSwitchTest extends AbstractControllerIntegrationT
     private FormMappingRepository formMappingRepository;
     @Autowired
     private UserGroupRepository userGroupRepository;
+    @Autowired
+    private javax.sql.DataSource dataSource;
 
     private TestDataSetupService.TestOrganisationData own;
     private SubjectType person;
@@ -235,6 +237,24 @@ public class SubjectTypeConsentSwitchTest extends AbstractControllerIntegrationT
         mockMvc.perform(put(switchPath(person)).contentType(MediaType.APPLICATION_JSON).content(switchBody(false, false, false)))
                 .andExpect(status().isOk());
         assertEquals(false, reload().getSettings().get("consentRequired"));
+    }
+
+    @Test
+    public void switchForTheParentOrganisationsSubjectTypeIs404() throws Exception {
+        TestDataSetupService.TestOrganisationData parent = testDataSetupService.setupOrganisation("stconsentparent");
+        asAdmin(parent);
+        SubjectType parents = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity().setName("Parent person").setType(Subject.Person).build());
+        setUser(userRepository.getDefaultSuperAdmin());
+        new org.springframework.jdbc.core.JdbcTemplate(dataSource).update("update public.organisation set parent_organisation_id = ? where id = ?",
+                parent.getOrganisationId(), own.getOrganisationId());
+        asAdmin(own);
+
+        for (boolean on : List.of(true, false)) {
+            mockMvc.perform(put(switchPath(parents)).contentType(MediaType.APPLICATION_JSON).content(switchBody(on, false, false)))
+                    .andExpect(status().isNotFound())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                    .andExpect(jsonPath("$.message").value("Subject type not found."));
+        }
     }
 
     @Test
