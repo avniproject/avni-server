@@ -4,7 +4,10 @@ import jakarta.persistence.EntityNotFoundException;
 import org.avni.server.domain.accessControl.AvniAccessException;
 import org.avni.server.domain.consent.ConsentNoticeVersion;
 import org.avni.server.domain.consent.PublishedConsentNotice;
+import org.avni.server.service.consent.ConsentNoticeTree;
+import org.avni.server.service.consent.ConsentNoticeTreeService;
 import org.avni.server.service.consent.ConsentNoticeVersionService;
+import org.avni.server.service.consent.NoticeSaveResult;
 import org.avni.server.util.BadRequestError;
 import org.avni.server.util.ReactAdminUtil;
 import org.springframework.http.HttpStatus;
@@ -27,9 +30,11 @@ import java.util.stream.Collectors;
 @RequestMapping("/web/consentNoticeVersion")
 public class ConsentNoticeController {
     private final ConsentNoticeVersionService versionService;
+    private final ConsentNoticeTreeService treeService;
 
-    public ConsentNoticeController(ConsentNoticeVersionService versionService) {
+    public ConsentNoticeController(ConsentNoticeVersionService versionService, ConsentNoticeTreeService treeService) {
         this.versionService = versionService;
+        this.treeService = treeService;
     }
 
     @GetMapping
@@ -53,7 +58,8 @@ public class ConsentNoticeController {
     @PreAuthorize(value = "hasAnyAuthority('user')")
     public Map<String, Object> get(@PathVariable String uuid) {
         ConsentNoticeVersion version = versionService.get(uuid);
-        return summary(version, versionService.publishedNotices(List.of(version)).get(version.getId()));
+        ConsentNoticeTree tree = treeService.read(version);
+        return withTree(version, versionService.publishedNotices(List.of(version)).get(version.getId()), tree, treeService.warnings(tree));
     }
 
     @PostMapping("/{uuid}/clone")
@@ -73,6 +79,16 @@ public class ConsentNoticeController {
     }
 
     public record PublishRequest(String versionLabel, Boolean reconsentRequired) {
+    }
+
+    /**
+     * The summary, then the version's parts and the warnings about them (avniproject/avni-server#1140).
+     */
+    private static Map<String, Object> withTree(ConsentNoticeVersion version, PublishedConsentNotice notice, ConsentNoticeTree tree,
+                                                List<NoticeSaveResult.NoticeWarning> warnings) {
+        Map<String, Object> answer = summary(version, notice);
+        ConsentNoticeTreeJson.addTo(answer, tree, warnings);
+        return answer;
     }
 
     /**

@@ -13,15 +13,24 @@ import org.avni.server.domain.metadata.SubjectTypeBuilder;
 import org.avni.server.service.builder.TestConsentNoticeService;
 import org.avni.server.service.builder.TestDataSetupService;
 import org.avni.server.service.builder.TestSubjectTypeService;
+import org.avni.server.service.consent.ConsentNoticeTree;
+import org.avni.server.service.consent.ConsentNoticeTreeService;
 import org.junit.Before;
 import org.junit.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Set;
 
 import java.util.List;
 import java.util.Map;
 
+import static org.hamcrest.Matchers.*;
 import static org.junit.Assert.assertEquals;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -47,6 +56,12 @@ public class ConsentNoticeTreeIntegrationTest extends AbstractControllerIntegrat
     private ConsentNoticeRecipientRepository recipientRepository;
     @Autowired
     private ConsentPersonalDataItemRepository dataItemRepository;
+    @Autowired
+    private ConsentNoticeTreeService treeService;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private static final String ROUTE = "/web/consentNoticeVersion";
 
     private TestDataSetupService.TestOrganisationData organisationData;
     private SubjectType subjectType;
@@ -58,7 +73,7 @@ public class ConsentNoticeTreeIntegrationTest extends AbstractControllerIntegrat
         organisationData = testDataSetupService.setupOrganisation();
         setUser(organisationData.getUser());
         subjectType = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity().setName("Person").build());
-        templateSet = testConsentNoticeService.releaseWordingSet("notice.v1", organisationData.getUser());
+        templateSet = testConsentNoticeService.releaseNoticeV1(organisationData.getUser());
     }
 
     @Test
@@ -114,8 +129,128 @@ public class ConsentNoticeTreeIntegrationTest extends AbstractControllerIntegrat
         assertEquals(true, item.isSensitive());
     }
 
+    @Test
+    public void readLeavesOutVoidedElements() {
+        Saved saved = saveOneOfEach();
+        ConsentNoticePurpose gone = purpose(saved.version, "gone", "Old purpose");
+        gone.setVoided(true);
+        purposeRepository.save(gone);
+        ConsentNoticeRecipient goneRecipient = recipient(saved.version, "gone-r");
+        goneRecipient.setVoided(true);
+        recipientRepository.save(goneRecipient);
+        ConsentNoticePurposeLink goneLink = link(saved.version, saved.purpose);
+        goneLink.setVoided(true);
+        linkRepository.save(goneLink);
+
+        ConsentNoticeTree tree = treeService.read(saved.version);
+
+        assertEquals(List.of(saved.purpose.getUuid()), tree.purposes().stream().map(ConsentNoticePurpose::getUuid).toList());
+        assertEquals(List.of(saved.recipient.getUuid()), tree.recipients().stream().map(ConsentNoticeRecipient::getUuid).toList());
+        assertEquals(1, tree.linksOf(saved.purpose).size());
+        assertEquals(Set.of(saved.item.getUuid()), tree.orgDataItemsByUuid().keySet());
+    }
+
+    @Test
+    public void readNeverReturnsAnotherOrganisationsElements() {
+        Saved saved = saveOneOfEach();
+        TestDataSetupService.TestOrganisationData other = testDataSetupService.setupOrganisation("treeother");
+        setUser(userRepository.getDefaultSuperAdmin());
+        // A group member's row forged under this organisation's version id: the read's own organisation filter drops it
+        jdbcTemplate.update("insert into consent_notice_purpose (uuid, organisation_id, consent_notice_version_id, name, display_order, created_by_id, last_modified_by_id, created_date_time, last_modified_date_time)" +
+                " values ('forged', ?, ?, 'Forged', -1, ?, ?, now(), now())", other.getOrganisationId(), saved.version.getId(), organisationData.getUser().getId(), organisationData.getUser().getId());
+        setUser(organisationData.getUser());
+
+        ConsentNoticeTree tree = treeService.read(versionRepository.findByUuidAndOrganisationId(saved.version.getUuid(), organisationData.getOrganisationId()));
+
+        assertEquals(List.of(saved.purpose.getUuid()), tree.purposes().stream().map(ConsentNoticePurpose::getUuid).toList());
+    }
+
+    @Test
+    public void getAnswersTheWholeTreeShape() throws Exception {
+        Saved saved = saveOneOfEach();
+
+        MvcResult result = mockMvc.perform(get(ROUTE + "/" + saved.version.getUuid())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("draft"))
+                .andExpect(jsonPath("$.domain").value("HEALTH"))
+                .andExpect(jsonPath("$.headingCode").value("BEFORE_WE_REGISTER_YOU"))
+                .andExpect(jsonPath("$.retentionCount").value(5))
+                .andExpect(jsonPath("$.retentionUnit").value("YEARS"))
+                .andExpect(jsonPath("$.retentionTrigger").value("LAST_VISIT"))
+                .andExpect(jsonPath("$.withdrawalChannels", contains("FIELD_WORKER", "PHONE")))
+                .andExpect(jsonPath("$.withdrawalEffect").value("STOP_NEW_AND_SERVICES"))
+                .andExpect(jsonPath("$.replyDays").value(30))
+                .andExpect(jsonPath("$.purposes[0].uuid").value(saved.purpose.getUuid()))
+                .andExpect(jsonPath("$.purposes[0].name").value("Screening and early detection"))
+                .andExpect(jsonPath("$.purposes[0].categoryCode").value("SCREENING"))
+                .andExpect(jsonPath("$.purposes[0].detail").value(nullValue()))
+                .andExpect(jsonPath("$.purposes[0].displayOrder").value(0))
+                .andExpect(jsonPath("$.purposes[0].dataItemCodes", contains("FULL_NAME")))
+                .andExpect(jsonPath("$.purposes[0].orgDataItemUuids", contains(saved.item.getUuid())))
+                .andExpect(jsonPath("$.purposes[0].tagCodes", contains("ORAL_CANCER")))
+                .andExpect(jsonPath("$.purposes[0].links[0].subjectTypeUuid").value(subjectType.getUuid()))
+                .andExpect(jsonPath("$.purposes[0].links[0].programUuid").value(nullValue()))
+                .andExpect(jsonPath("$.purposes[0].links[0].encounterTypeUuid").value(nullValue()))
+                .andExpect(jsonPath("$.purposes[0].translations.hi_IN.name.text").value("Jaanch"))
+                .andExpect(jsonPath("$.recipients[0].uuid").value(saved.recipient.getUuid()))
+                .andExpect(jsonPath("$.recipients[0].typeCode").value("HEALTH_PROVIDER"))
+                .andExpect(jsonPath("$.recipients[0].names").value("District hospital"))
+                .andExpect(jsonPath("$.recipients[0].purposeUuids", contains(saved.purpose.getUuid())))
+                .andExpect(jsonPath("$.recipients[0].displayOrder").value(0))
+                .andExpect(jsonPath("$.recipients[0].translations").isMap())
+                .andExpect(jsonPath("$.warnings", hasSize(0)))
+                .andReturn();
+        Map<?, ?> answer = mapper.readValue(result.getResponse().getContentAsString(StandardCharsets.UTF_8), Map.class);
+        assertEquals(List.of("uuid", "subjectTypeUuid", "status", "versionLabel", "versionOrder", "clonedFromUuid", "templateSetUuid", "publishedDateTime",
+                "publishedNoticeUuid", "reconsentRequired", "completeLanguages", "version", "domain", "headingCode", "retentionCount", "retentionUnit",
+                "retentionTrigger", "withdrawalChannels", "withdrawalEffect", "replyDays", "purposes", "recipients", "warnings"), List.copyOf(answer.keySet()));
+        assertEquals(List.of("uuid", "name", "categoryCode", "detail", "displayOrder", "dataItemCodes", "orgDataItemUuids", "tagCodes", "links", "translations"),
+                List.copyOf(((Map<?, ?>) ((List<?>) answer.get("purposes")).get(0)).keySet()));
+        assertEquals(List.of("uuid", "typeCode", "names", "purposeUuids", "displayOrder", "translations"),
+                List.copyOf(((Map<?, ?>) ((List<?>) answer.get("recipients")).get(0)).keySet()));
+    }
+
+    @Test
+    public void aDraftUsingARetiredOrPlaceholderCodeIsAnsweredWithWarnings() throws Exception {
+        Saved saved = saveOneOfEach();
+        saved.purpose.setTagCodes(List.of("SCREENING"));
+        purposeRepository.save(saved.purpose);
+
+        mockMvc.perform(get(ROUTE + "/" + saved.version.getUuid())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.warnings", hasSize(1)))
+                .andExpect(jsonPath("$.warnings[0].elementType").value("purpose"))
+                .andExpect(jsonPath("$.warnings[0].elementUuid").value(saved.purpose.getUuid()))
+                .andExpect(jsonPath("$.warnings[0].field").value("tagCodes"))
+                .andExpect(jsonPath("$.warnings[0].code").value("SCREENING"))
+                .andExpect(jsonPath("$.warnings[0].message").value("Purpose \"Screening and early detection\": add a condition tag, or the notice will say \"the conditions in this purpose\""));
+    }
+
     private record Saved(ConsentNoticeVersion version, ConsentNoticePurpose purpose, ConsentNoticePurposeLink link,
                          ConsentNoticeRecipient recipient, ConsentPersonalDataItem item) {
+    }
+
+    private ConsentNoticePurpose purpose(ConsentNoticeVersion version, String uuid, String name) {
+        ConsentNoticePurpose purpose = new ConsentNoticePurpose();
+        purpose.setUuid(uuid);
+        purpose.setConsentNoticeVersion(version);
+        purpose.setName(name);
+        return purpose;
+    }
+
+    private ConsentNoticeRecipient recipient(ConsentNoticeVersion version, String uuid) {
+        ConsentNoticeRecipient recipient = new ConsentNoticeRecipient();
+        recipient.setUuid(uuid);
+        recipient.setConsentNoticeVersion(version);
+        recipient.setTypeCode("GOVERNMENT");
+        return recipient;
+    }
+
+    private ConsentNoticePurposeLink link(ConsentNoticeVersion version, ConsentNoticePurpose purpose) {
+        ConsentNoticePurposeLink link = new ConsentNoticePurposeLink();
+        link.assignUUID();
+        link.setConsentNoticeVersion(version);
+        link.setPurpose(purpose);
+        link.setSubjectType(subjectType);
+        return link;
     }
 
     private Saved saveOneOfEach() {
