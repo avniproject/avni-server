@@ -16,7 +16,8 @@ import java.util.List;
 
 /**
  * The organisation's own personal data items, for the notice's purposes to name (avni-webapp#1870). Reads need a
- * signed-in user; writes need Edit consent notice, checked in ConsentPersonalDataItemService. Delete voids.
+ * signed-in user; writes need Edit consent notice, checked in ConsentPersonalDataItemService. Delete voids. A create
+ * repeating a uuid answers the item already made when its name, group and sensitivity match, else 409.
  */
 @RestController
 @RequestMapping("/web/consentPersonalDataItem")
@@ -80,8 +81,8 @@ public class ConsentPersonalDataItemController {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ReactAdminUtil.generateJsonError(e.getMessage()));
     }
 
-    @ExceptionHandler(ConsentPersonalDataItemService.NameTaken.class)
-    public ResponseEntity<Object> conflict(ConsentPersonalDataItemService.NameTaken e) {
+    @ExceptionHandler({ConsentPersonalDataItemService.NameTaken.class, ConsentPersonalDataItemService.UuidTaken.class})
+    public ResponseEntity<Object> conflict(RuntimeException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ReactAdminUtil.generateJsonError(e.getMessage()));
     }
 }

@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * The organisation's own personal data items. Reads need a signed-in user; every write needs Edit consent notice.
@@ -43,6 +44,15 @@ public class ConsentPersonalDataItemService {
         }
     }
 
+    /**
+     * A create naming a uuid already used here for an item with other details.
+     */
+    public static class UuidTaken extends RuntimeException {
+        public UuidTaken(String uuid) {
+            super(String.format("Personal data item %s was already created with different details. Reload the list to see it", uuid));
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<ConsentPersonalDataItem> list() {
         return repository.findAllByOrganisationIdAndIsVoidedFalseOrderByNameAsc(organisationId());
@@ -60,7 +70,18 @@ public class ConsentPersonalDataItemService {
         accessControlService.checkPrivilege(PrivilegeType.EditConsentNotice);
         ConsentPersonalDataItem item = new ConsentPersonalDataItem();
         if (contract.uuid() == null || contract.uuid().isBlank()) item.assignUUID();
-        else item.setUuid(contract.uuid());
+        else {
+            // The page sends its own uuid on every attempt: a retry after a lost reply gets the item it made
+            ConsentPersonalDataItem existing = repository.findByUuidAndOrganisationId(contract.uuid(), organisationId());
+            if (existing != null) {
+                String name = contract.name() == null ? "" : contract.name().trim();
+                if (existing.getName().equals(name) && Objects.equals(existing.getGroupCode(), contract.groupCode())
+                        && existing.isSensitive() == Boolean.TRUE.equals(contract.isSensitive()))
+                    return existing;
+                throw new UuidTaken(contract.uuid());
+            }
+            item.setUuid(contract.uuid());
+        }
         return write(item, contract);
     }
 

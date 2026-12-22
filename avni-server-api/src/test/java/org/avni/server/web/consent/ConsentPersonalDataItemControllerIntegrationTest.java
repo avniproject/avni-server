@@ -136,6 +136,31 @@ public class ConsentPersonalDataItemControllerIntegrationTest extends AbstractCo
         mockMvc.perform(get(ROUTE + "/di-1")).andExpect(status().isOk()).andExpect(jsonPath("$.voided").value(false));
     }
 
+    /**
+     * avni-webapp#1870 sends its own uuid on every attempt, so a retry after a lost reply gets the item it created.
+     */
+    @Test
+    public void aRetriedCreateAnswersTheItemAlreadyMade() throws Exception {
+        Map<?, ?> first = send("POST", ROUTE, item("di-1", "Ration card", "ID_NUMBERS", false), 200);
+
+        Map<?, ?> retry = send("POST", ROUTE, item("di-1", " Ration card ", "ID_NUMBERS", false), 200);
+
+        assertEquals(first, retry);
+        assertEquals(Integer.valueOf(1), jdbcTemplate.queryForObject("select count(*)::int from consent_personal_data_item where uuid = 'di-1'", Integer.class));
+    }
+
+    @Test
+    public void aCreateReusingAUuidWithOtherDetailsIs409() throws Exception {
+        send("POST", ROUTE, item("di-1", "Ration card", "ID_NUMBERS", false), 200);
+
+        for (Map<String, Object> other : List.of(item("di-1", "Boat", "ID_NUMBERS", false), item("di-1", "Ration card", "LIVELIHOODS", false),
+                item("di-1", "Ration card", "ID_NUMBERS", true))) {
+            perform("POST", ROUTE, other).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value("Personal data item di-1 was already created with different details. Reload the list to see it"));
+        }
+        mockMvc.perform(get(ROUTE + "/di-1")).andExpect(jsonPath("$.name").value("Ration card")).andExpect(jsonPath("$.isSensitive").value(false));
+    }
+
     @Test
     public void voidedItemFreesItsName() throws Exception {
         send("POST", ROUTE, item("di-1", "Ration card", "ID_NUMBERS", false), 200);
