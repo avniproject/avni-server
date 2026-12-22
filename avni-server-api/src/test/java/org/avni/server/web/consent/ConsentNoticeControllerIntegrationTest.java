@@ -524,7 +524,7 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
     public void startingADraftWithNoReleasedWordingAnswers404() throws Exception {
         asAdmin();
         setUser(userRepository.getDefaultSuperAdmin());
-        jdbcTemplate.execute("TRUNCATE published_consent_notice, consent_notice_version, consent_template_set_language, consent_template_set");
+        jdbcTemplate.execute("TRUNCATE consent_notice_purpose_link, consent_notice_recipient, consent_notice_purpose, consent_personal_data_item, published_consent_notice, consent_notice_version, consent_template_set_language, consent_template_set");
         asAdmin();
 
         mockMvc.perform(MockMvcRequestBuilders.post(ROUTE).param("subjectTypeUuid", subjectType.getUuid()))
