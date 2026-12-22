@@ -34,6 +34,8 @@ public class SyncConfiguration implements WebMvcConfigurer {
             "news",
             "comment",
             "commentThread",
+            "consent",
+            "consentWithdrawal",
             "resetSyncs"
     ).map(path-> "/" + path + "/**").toArray(String[]::new);
 

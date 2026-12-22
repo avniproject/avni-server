@@ -62,6 +62,11 @@ public class SyncDetailsService {
             addToSyncableItems(syncableItems, SyncEntityName.Individual, subjectType.getUuid());
             addToSyncableItems(syncableItems, SyncEntityName.SubjectMigration, subjectType.getUuid());
             addToSyncableItems(syncableItems, SyncEntityName.SubjectProgramEligibility, subjectType.getUuid());
+            // Only these two types can have consent on (avniproject/avni-server#1145), so no other type costs a count query.
+            if (Subject.Person.equals(subjectType.getType()) || Subject.Individual.equals(subjectType.getType())) {
+                addToSyncableItems(syncableItems, SyncEntityName.Consent, subjectType.getUuid());
+                addToSyncableItems(syncableItems, SyncEntityName.ConsentWithdrawal, subjectType.getUuid());
+            }
             if (subjectType.isPerson()) {
                 addToSyncableItems(syncableItems, SyncEntityName.IndividualRelationship, subjectType.getUuid());
             }
