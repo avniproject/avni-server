@@ -25,6 +25,9 @@ public interface PublishedConsentNoticeRepository extends CHSRepository<Publishe
 
     boolean existsByOrganisationIdAndSubjectTypeAndVersionLabel(Long organisationId, SubjectType subjectType, String versionLabel);
 
+    // A phone's consent or withdrawal names its notice (avniproject/avni-server#1146).
+    PublishedConsentNotice findByUuidAndOrganisationId(String uuid, Long organisationId);
+
     PublishedConsentNotice findByConsentNoticeVersion(ConsentNoticeVersion consentNoticeVersion);
 
     List<PublishedConsentNotice> findAllByOrganisationIdAndSubjectType(Long organisationId, SubjectType subjectType);
