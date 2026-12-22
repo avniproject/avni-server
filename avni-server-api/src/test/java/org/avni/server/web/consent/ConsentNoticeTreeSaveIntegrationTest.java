@@ -258,6 +258,22 @@ public class ConsentNoticeTreeSaveIntegrationTest extends AbstractControllerInte
         assertEquals("x".repeat(255), jdbcTemplate.queryForObject("select name from consent_notice_purpose where uuid = 'p1'", String.class));
     }
 
+    /**
+     * A save that changes nothing leaves the version where it was, so an editor opened on the same draft can still save.
+     */
+    @Test
+    public void anUnchangedSaveLeavesTheVersionAsItWas() throws Exception {
+        String draft = newDraft();
+        Map<String, Object> body = body(0, purpose("p1", "One", 0), recipient("r1", "p1"));
+        put(draft, body, 200);
+        body.put("version", 1);
+
+        Map<?, ?> saved = put(draft, body, 200);
+
+        assertEquals(1, saved.get("version"));
+        assertEquals(Integer.valueOf(1), jdbcTemplate.queryForObject("select version from consent_notice_version where uuid = ?", Integer.class, draft));
+    }
+
     @Test
     public void replyDaysOutsideOneToNinetyIsRefused() throws Exception {
         String draft = newDraft();

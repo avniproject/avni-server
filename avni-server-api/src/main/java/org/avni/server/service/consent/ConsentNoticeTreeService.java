@@ -106,7 +106,8 @@ public class ConsentNoticeTreeService {
      * Saves a draft's parts whole, in one transaction: every check runs first, and any problem refuses the save with
      * all of them, item by item, with nothing written. Purposes and recipients are matched by uuid (updated, added, or
      * voided when not sent; a voided one sent again comes back); a purpose's links by what they point at. Elements
-     * sent without translations keep theirs. The version row's version goes up by one.
+     * sent without translations keep theirs. The version row's version goes up by one when anything was written, so a
+     * save that changes nothing leaves another open editor's copy current.
      */
     @Transactional
     public SavedTree save(String versionUuid, ConsentNoticeTreeContract contract) {
@@ -115,8 +116,7 @@ public class ConsentNoticeTreeService {
         if (contract.version() == null || contract.version() != version.getVersion()) throw new BadRequestError("%s", STALE);
         NoticeSaveResult result = checks.check(contract, catalogue(version), organisationId(), Set.of());
         if (result.hasProblems()) throw new NoticeSaveRefused(result);
-        write(version, contract, true);
-        markChanged(version);
+        if (write(version, contract, true)) markChanged(version);
         return new SavedTree(read(version), result.warnings());
     }
 
