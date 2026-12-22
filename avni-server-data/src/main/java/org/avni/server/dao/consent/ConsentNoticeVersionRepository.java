@@ -32,4 +32,11 @@ public interface ConsentNoticeVersionRepository extends CHSRepository<ConsentNot
 
     @Query("select coalesce(max(v.versionOrder), 0) from ConsentNoticeVersion v where v.organisationId = :organisationId and v.subjectType = :subjectType")
     int maxVersionOrder(@Param("organisationId") Long organisationId, @Param("subjectType") SubjectType subjectType);
+
+    /**
+     * Holds the subject type's draft lock until the transaction ends. Starting a draft (new or cloned) takes it, so
+     * two at once are told a draft already exists instead of failing on a database constraint.
+     */
+    @Query(value = "select 1 from pg_advisory_xact_lock(hashtext('consent_notice_version'), cast(:subjectTypeId as integer))", nativeQuery = true)
+    Integer lockDraftsOf(@Param("subjectTypeId") Long subjectTypeId);
 }

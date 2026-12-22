@@ -3,7 +3,20 @@ package org.avni.server.web.consent;
 import org.avni.server.common.AbstractControllerIntegrationTest;
 import org.avni.server.dao.consent.ConsentNoticeVersionRepository;
 import org.avni.server.dao.consent.PublishedConsentNoticeRepository;
+import org.avni.server.dao.GroupRepository;
+import org.avni.server.dao.UserGroupRepository;
+import org.avni.server.domain.Group;
 import org.avni.server.domain.JsonObject;
+import org.avni.server.domain.User;
+import org.avni.server.domain.accessControl.AvniAccessException;
+import org.avni.server.domain.accessControl.PrivilegeType;
+import org.avni.server.domain.factory.access.TestGroupBuilder;
+import org.avni.server.domain.factory.access.TestGroupPrivilegeBuilder;
+import org.avni.server.domain.factory.access.TestUserGroupBuilder;
+import org.avni.server.service.builder.TestGroupService;
+import org.avni.server.service.consent.ConsentNoticeVersionService;
+import org.avni.server.util.BadRequestError;
+import org.avni.server.web.TestWebContextService;
 import org.avni.server.domain.SubjectType;
 import org.avni.server.domain.consent.ConsentNoticeVersion;
 import org.avni.server.domain.consent.ConsentTemplateSet;
@@ -21,8 +34,16 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MvcResult;
 
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -44,6 +65,18 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
     private PublishedConsentNoticeRepository publishedRepository;
     @Autowired
     private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private DataSource dataSource;
+    @Autowired
+    private ConsentNoticeVersionService service;
+    @Autowired
+    private TestGroupService testGroupService;
+    @Autowired
+    private GroupRepository groupRepository;
+    @Autowired
+    private UserGroupRepository userGroupRepository;
+    @Autowired
+    private TestWebContextService testWebContextService;
 
     private TestDataSetupService.TestOrganisationData organisationData;
     private SubjectType subjectType;
@@ -99,6 +132,100 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
         assertEquals("Asha", read.getContactSnapshot().get("name"));
         assertTrue(read.isLive());
         assertEquals(Integer.valueOf(1), versionRepository.findByUuid(version.getUuid()).getVersionOrder());
+    }
+
+    @Test
+    public void adminAndAllPrivilegeGroupPass() {
+        asAdmin();
+        assertEquals(ConsentNoticeVersion.Status.draft, service.createDraft(subjectType.getUuid()).getStatus());
+
+        SubjectType household = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity().setName("Household").build());
+        Group everything = groupRepository.save(new TestGroupBuilder().withMandatoryFieldsForNewEntity().withAllPrivileges(true).build());
+        userGroupRepository.save(new TestUserGroupBuilder().withGroup(everything).withUser(organisationData.getUser2()).build());
+        setUser(organisationData.getUser2());
+        assertEquals(ConsentNoticeVersion.Status.draft, service.createDraft(household.getUuid()).getStatus());
+    }
+
+    @Test
+    public void userWithoutTheGrantIsRefused() {
+        setUser(organisationData.getUser2());
+
+        assertThrows(AvniAccessException.class, () -> service.createDraft(subjectType.getUuid()));
+        assertEquals(0, service.list(subjectType.getUuid()).size());
+    }
+
+    @Test
+    public void aUserWithTheGrantPasses() {
+        testGroupService.updateGroup(organisationData.getGroup(), Map.of(new TestGroupPrivilegeBuilder().withDefaultValuesForNewEntity().build(), PrivilegeType.EditConsentNotice));
+        setUser(organisationData.getUser2());
+
+        assertEquals(Integer.valueOf(1), service.createDraft(subjectType.getUuid()).getVersionOrder());
+    }
+
+    @Test
+    public void listShowsOnlyThisOrganisationsVersions() {
+        asAdmin();
+        ConsentNoticeVersion ours = service.createDraft(subjectType.getUuid());
+        TestDataSetupService.TestOrganisationData other = testDataSetupService.setupOrganisation("othernotice");
+        other.getUser().setAdmin(true);
+        setUser(other.getUser());
+        SubjectType theirs = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity().setName("Person").build());
+        ConsentNoticeVersion theirDraft = service.createDraft(theirs.getUuid());
+        assertEquals(List.of(theirDraft.getUuid()), service.list(theirs.getUuid()).stream().map(ConsentNoticeVersion::getUuid).toList());
+
+        asAdmin();
+        List<ConsentNoticeVersion> listed = service.list(subjectType.getUuid());
+        assertEquals(1, listed.size());
+        assertEquals(ours.getUuid(), listed.get(0).getUuid());
+    }
+
+    /**
+     * Two drafts started at once: the second waits for the first and is refused with the one-draft message, not a
+     * database constraint error. The first is played by a plain connection holding the same lock.
+     */
+    @Test
+    public void twoDraftsStartedAtOnceGetTheOneDraftRefusal() throws Exception {
+        User admin = asAdmin();
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Future<ConsentNoticeVersion> second;
+        try (Connection first = dataSource.getConnection()) {
+            first.setAutoCommit(false);
+            try (PreparedStatement lock = first.prepareStatement("select pg_advisory_xact_lock(hashtext('consent_notice_version'), ?)");
+                 PreparedStatement insert = first.prepareStatement("insert into public.consent_notice_version (uuid, organisation_id, subject_type_id, version_order, status, template_set_id," +
+                         " created_by_id, last_modified_by_id, created_date_time, last_modified_date_time) values (gen_random_uuid()::text, ?, ?, 1, 'draft', ?, ?, ?, now(), now())")) {
+                lock.setInt(1, subjectType.getId().intValue());
+                lock.execute();
+                insert.setLong(1, organisationData.getOrganisationId());
+                insert.setLong(2, subjectType.getId());
+                insert.setLong(3, templateSet.getId());
+                insert.setLong(4, admin.getId());
+                insert.setLong(5, admin.getId());
+                insert.executeUpdate();
+
+                second = executor.submit(() -> {
+                    testWebContextService.setUser(admin);
+                    try {
+                        return service.createDraft(subjectType.getUuid());
+                    } finally {
+                        org.avni.server.framework.security.UserContextHolder.clear();
+                    }
+                });
+                Thread.sleep(1000);
+                assertFalse("the second draft must wait for the first", second.isDone());
+                first.commit();
+            }
+        }
+        ExecutionException refused = assertThrows(ExecutionException.class, () -> second.get(20, TimeUnit.SECONDS));
+        executor.shutdown();
+        assertTrue(String.valueOf(refused.getCause()), refused.getCause() instanceof BadRequestError);
+        assertTrue(refused.getCause().getMessage(), refused.getCause().getMessage().startsWith("A draft already exists for Person (version 1)"));
+    }
+
+    private User asAdmin() {
+        User admin = organisationData.getUser();
+        admin.setAdmin(true);
+        setUser(admin);
+        return admin;
     }
 
     private ConsentNoticeVersion version(int order, ConsentNoticeVersion.Status status) {
