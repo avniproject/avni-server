@@ -29,7 +29,6 @@ import org.joda.time.DateTime;
 import org.junit.Before;
 import org.junit.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -63,7 +62,7 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
     private TestSubjectTypeService testSubjectTypeService;
     @Autowired
     private TestConsentNoticeService testConsentNoticeService;
-    @SpyBean
+    @Autowired
     private ConsentNoticeVersionRepository versionRepository;
     @Autowired
     private PublishedConsentNoticeRepository publishedRepository;
@@ -250,12 +249,24 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
     public void aFailedPublishChangesNothing() {
         PublishedConsentNotice first = publishFirst();
         ConsentNoticeVersion clone = cloneOf(first);
-        org.mockito.Mockito.doThrow(new IllegalStateException("the disk filled up"))
-                .when(versionRepository).saveAndFlush(org.mockito.ArgumentMatchers.argThat((ConsentNoticeVersion v) -> v != null && v.isPublished()));
+        User admin = organisationData.getUser();
 
-        RuntimeException failed = assertThrows(RuntimeException.class, () -> service.publish(clone.getUuid(), "2026.2.0", true));
-        assertTrue(String.valueOf(failed.getMessage()), String.valueOf(failed.getMessage()).contains("the disk filled up"));
-        org.mockito.Mockito.reset(versionRepository);
+        // The last write of a publish, marking the version published, fails. A test-only trigger plays the failure,
+        // because a spied repository would start a second Spring context, which this suite can't load.
+        setUser(userRepository.getDefaultSuperAdmin());
+        jdbcTemplate.execute("create function public.test_fail_version_publish() returns trigger as $$ begin" +
+                " if new.status = 'published' then raise exception 'the disk filled up'; end if; return new; end $$ language plpgsql");
+        jdbcTemplate.execute("create trigger test_fail_version_publish before update on public.consent_notice_version for each row execute function public.test_fail_version_publish()");
+        try {
+            setUser(admin);
+            RuntimeException failed = assertThrows(RuntimeException.class, () -> service.publish(clone.getUuid(), "2026.2.0", true));
+            assertTrue(String.valueOf(failed.getMessage()), String.valueOf(failed.getMessage()).contains("the disk filled up"));
+        } finally {
+            setUser(userRepository.getDefaultSuperAdmin());
+            jdbcTemplate.execute("drop trigger test_fail_version_publish on public.consent_notice_version");
+            jdbcTemplate.execute("drop function public.test_fail_version_publish()");
+            setUser(admin);
+        }
         assertNothingChanged(clone);
 
         BadRequestError duplicate = assertThrows(BadRequestError.class, () -> service.publish(clone.getUuid(), "2026.1.0", true));
