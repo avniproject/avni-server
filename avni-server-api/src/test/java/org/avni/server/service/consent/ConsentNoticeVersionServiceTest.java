@@ -56,7 +56,7 @@ public class ConsentNoticeVersionServiceTest {
         completenessService = mock(NoticeCompletenessService.class);
         organisationConfigService = mock(OrganisationConfigService.class);
         service = new ConsentNoticeVersionService(versionRepository, publishedRepository, subjectTypeRepository, templateSetService, accessControlService,
-                completenessService, organisationConfigService, composer(), parts);
+                completenessService, organisationConfigService, composer(), parts, mock(org.avni.server.service.OperationalTypeCheck.class));
 
         organisation = new Organisation();
         organisation.setId(ORG_ID);

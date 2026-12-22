@@ -127,6 +127,10 @@ public class ConsentNoticeBundleService {
             SubjectType subjectType = entry.subjectTypeUuid() == null ? null : operationalTypeCheck.findSubjectType(entry.subjectTypeUuid());
             if (subjectType == null)
                 throw new BadRequestError("Subject type %s of consentNoticeElements.json isn't in this organisation", entry.subjectTypeUuid());
+            // A child organisation sees its parent's subject types; it may hold a draft only for one it uses itself
+            operationalTypeCheck.subjectType(entry.subjectTypeUuid(), organisationId).ifPresent(problem -> {
+                throw new BadRequestError("consentNoticeElements.json: %s", problem);
+            });
             ConsentNoticeVersion draft = versionService.lockEditable(versionService.draftForBundle(subjectType).getUuid());
             Set<String> draftPurposes = purposeRepository.findAllByConsentNoticeVersionAndOrganisationIdOrderByDisplayOrderAscIdAsc(draft, organisationId)
                     .stream().filter(purpose -> !purpose.isVoided()).map(ConsentNoticePurpose::getUuid).collect(Collectors.toSet());

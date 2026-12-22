@@ -424,6 +424,25 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
     }
 
     /**
+     * A child organisation sees its parent's subject types, but may start a notice draft only for one it uses itself.
+     */
+    @Test
+    public void aChildCannotStartADraftForAParentsSubjectTypeItDoesNotUse() {
+        TestDataSetupService.TestOrganisationData parent = testDataSetupService.setupOrganisation("draftparent");
+        asAdmin(parent);
+        SubjectType household = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity().setName("Household").build());
+        setUser(userRepository.getDefaultSuperAdmin());
+        jdbcTemplate.update("update public.organisation set parent_organisation_id = ? where id = ?", parent.getOrganisationId(), organisationData.getOrganisationId());
+        asAdmin();
+
+        BadRequestError refused = assertThrows(BadRequestError.class, () -> service.createDraft(household.getUuid()));
+
+        assertEquals(String.format("SubjectType 'Household' (%s) is not available in this organisation", household.getUuid()), refused.getMessage());
+        setUser(userRepository.getDefaultSuperAdmin());
+        assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from public.consent_notice_version where organisation_id = ?", Integer.class, organisationData.getOrganisationId()));
+    }
+
+    /**
      * A child organisation's metadata delete runs each repository's batch delete under the child's login (the parent
      * branch of OrganisationService.deleteMetadata), notices first. This runs exactly those two deletes, with notices
      * in both the child and its parent: the child's go, the parent's stay. The whole child reset is not run here: on

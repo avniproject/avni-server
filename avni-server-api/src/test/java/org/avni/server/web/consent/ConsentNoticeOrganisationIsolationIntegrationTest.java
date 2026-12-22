@@ -56,6 +56,8 @@ public class ConsentNoticeOrganisationIsolationIntegrationTest extends AbstractC
     private UserGroupRepository userGroupRepository;
     @Autowired
     private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private org.avni.server.dao.OperationalSubjectTypeRepository operationalSubjectTypeRepository;
 
     private TestDataSetupService.TestOrganisationData a;
     private TestDataSetupService.TestOrganisationData b;
@@ -115,6 +117,12 @@ public class ConsentNoticeOrganisationIsolationIntegrationTest extends AbstractC
         asAdmin(b);
         mockMvc.perform(MockMvcRequestBuilders.post(ROUTE).param("subjectTypeUuid", bPerson.getUuid())).andExpect(status().isOk());
         asAdmin(c);
+        // C uses its parent's Person subject type, as a child organisation does through its own operational row
+        org.avni.server.domain.OperationalSubjectType cUsesPerson = new org.avni.server.domain.OperationalSubjectType();
+        cUsesPerson.assignUUID();
+        cUsesPerson.setName("Person");
+        cUsesPerson.setSubjectType(aPerson);
+        operationalSubjectTypeRepository.save(cUsesPerson);
         mockMvc.perform(MockMvcRequestBuilders.post(ROUTE).param("subjectTypeUuid", aPerson.getUuid()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.versionOrder").value(1));

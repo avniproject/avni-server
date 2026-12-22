@@ -13,6 +13,7 @@ import org.avni.server.domain.consent.ConsentNoticeVersion;
 import org.avni.server.domain.consent.ConsentTemplateSet;
 import org.avni.server.domain.consent.PublishedConsentNotice;
 import org.avni.server.framework.security.UserContextHolder;
+import org.avni.server.service.OperationalTypeCheck;
 import org.avni.server.service.OrganisationConfigService;
 import org.avni.server.service.accessControl.AccessControlService;
 import org.avni.server.util.BadRequestError;
@@ -53,6 +54,7 @@ public class ConsentNoticeVersionService {
     private final OrganisationConfigService organisationConfigService;
     private final NoticeDocumentComposer composer;
     private final List<ConsentNoticeVersionParts> parts;
+    private final OperationalTypeCheck operationalTypeCheck;
 
     public ConsentNoticeVersionService(ConsentNoticeVersionRepository versionRepository,
                                        PublishedConsentNoticeRepository publishedRepository,
@@ -62,7 +64,8 @@ public class ConsentNoticeVersionService {
                                        NoticeCompletenessService completenessService,
                                        OrganisationConfigService organisationConfigService,
                                        NoticeDocumentComposer composer,
-                                       List<ConsentNoticeVersionParts> parts) {
+                                       List<ConsentNoticeVersionParts> parts,
+                                       OperationalTypeCheck operationalTypeCheck) {
         this.versionRepository = versionRepository;
         this.publishedRepository = publishedRepository;
         this.subjectTypeRepository = subjectTypeRepository;
@@ -72,6 +75,7 @@ public class ConsentNoticeVersionService {
         this.organisationConfigService = organisationConfigService;
         this.composer = composer;
         this.parts = parts == null ? Collections.emptyList() : parts;
+        this.operationalTypeCheck = operationalTypeCheck;
     }
 
     @Transactional(readOnly = true)
@@ -99,7 +103,12 @@ public class ConsentNoticeVersionService {
     @Transactional
     public ConsentNoticeVersion createDraft(String subjectTypeUuid) {
         accessControlService.checkPrivilege(PrivilegeType.EditConsentNotice);
-        return startDraft(subjectType(subjectTypeUuid));
+        SubjectType subjectType = subjectType(subjectTypeUuid);
+        // A child organisation sees its parent's subject types; it may start a draft only for one it uses itself
+        operationalTypeCheck.subjectType(subjectTypeUuid, organisationId()).ifPresent(problem -> {
+            throw new BadRequestError("%s", problem);
+        });
+        return startDraft(subjectType);
     }
 
     /**

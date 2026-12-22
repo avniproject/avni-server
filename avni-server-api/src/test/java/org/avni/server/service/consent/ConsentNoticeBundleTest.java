@@ -319,6 +319,29 @@ public class ConsentNoticeBundleTest extends AbstractControllerIntegrationTest {
         assertEquals(List.of("c-item"), jdbcTemplate.queryForList("select uuid from consent_personal_data_item where organisation_id = ?", String.class, c.getOrganisationId()));
     }
 
+    /**
+     * The destination is a child organisation that sees its parent's Person subject type but does not use it: the
+     * entry is refused, and no draft is started for it.
+     */
+    @Test
+    public void entryForAParentsSubjectTypeTheDestinationDoesNotUseIsRefused() throws Exception {
+        Map<String, String> bundle = exportADraftWithPurpose();
+        TestDataSetupService.TestOrganisationData parent = testDataSetupService.setupOrganisation("bundleparent");
+        asAdmin(parent);
+        testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity().setUuid(aPerson.getUuid()).setName("Person").build());
+        TestDataSetupService.TestOrganisationData c = testDataSetupService.setupOrganisation("bundlechild");
+        setUser(userRepository.getDefaultSuperAdmin());
+        jdbcTemplate.update("update public.organisation set parent_organisation_id = ? where id = ?", parent.getOrganisationId(), c.getOrganisationId());
+        asAdmin(c);
+        bundleService().saveDataItemsFromBundle(items(bundle));
+
+        BadRequestError refused = assertThrows(BadRequestError.class, () -> bundleService().saveElementsFromBundle(elements(bundle)));
+
+        assertEquals(String.format("consentNoticeElements.json: SubjectType 'Person' (%s) is not available in this organisation", aPerson.getUuid()), refused.getMessage());
+        setUser(userRepository.getDefaultSuperAdmin());
+        assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from consent_notice_version where organisation_id = ?", Integer.class, c.getOrganisationId()));
+    }
+
     private SubjectType cPerson;
 
     /**
