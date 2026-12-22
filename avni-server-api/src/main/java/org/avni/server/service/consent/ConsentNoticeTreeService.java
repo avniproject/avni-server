@@ -4,9 +4,15 @@ import jakarta.persistence.EntityNotFoundException;
 import org.avni.server.dao.consent.ConsentNoticePurposeLinkRepository;
 import org.avni.server.dao.consent.ConsentNoticePurposeRepository;
 import org.avni.server.dao.consent.ConsentNoticeRecipientRepository;
+import org.avni.server.dao.consent.ConsentNoticeVersionRepository;
 import org.avni.server.dao.consent.ConsentPersonalDataItemRepository;
+import org.avni.server.domain.JsonObject;
+import org.avni.server.domain.accessControl.PrivilegeType;
 import org.avni.server.domain.consent.*;
 import org.avni.server.framework.security.UserContextHolder;
+import org.avni.server.service.OperationalTypeCheck;
+import org.avni.server.service.accessControl.AccessControlService;
+import org.avni.server.util.BadRequestError;
 import org.avni.server.web.request.consent.ConsentNoticeTreeContract;
 import org.avni.server.web.request.consent.ConsentNoticeTreeContract.LinkContract;
 import org.avni.server.web.request.consent.ConsentNoticeTreeContract.PurposeContract;
@@ -15,7 +21,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -30,10 +38,28 @@ public class ConsentNoticeTreeService {
     private final ConsentPersonalDataItemRepository dataItemRepository;
     private final ConsentTemplateSetService templateSetService;
     private final ConsentNoticeTreeChecks checks;
+    private final ConsentNoticeVersionService versionService;
+    private final ConsentNoticeVersionRepository versionRepository;
+    private final AccessControlService accessControlService;
+    private final OperationalTypeCheck operationalTypeCheck;
+
+    public static final String STALE = "This notice was changed by someone else since you opened it. Reload it and make your change again";
+
+    /**
+     * A saved draft, read back, with what its checks warned about.
+     */
+    public record SavedTree(ConsentNoticeTree tree, List<NoticeSaveResult.NoticeWarning> warnings) {
+    }
 
     public ConsentNoticeTreeService(ConsentNoticePurposeRepository purposeRepository, ConsentNoticePurposeLinkRepository linkRepository,
                                     ConsentNoticeRecipientRepository recipientRepository, ConsentPersonalDataItemRepository dataItemRepository,
-                                    ConsentTemplateSetService templateSetService, ConsentNoticeTreeChecks checks) {
+                                    ConsentTemplateSetService templateSetService, ConsentNoticeTreeChecks checks,
+                                    ConsentNoticeVersionService versionService, ConsentNoticeVersionRepository versionRepository,
+                                    AccessControlService accessControlService, OperationalTypeCheck operationalTypeCheck) {
+        this.versionService = versionService;
+        this.versionRepository = versionRepository;
+        this.accessControlService = accessControlService;
+        this.operationalTypeCheck = operationalTypeCheck;
         this.purposeRepository = purposeRepository;
         this.linkRepository = linkRepository;
         this.recipientRepository = recipientRepository;
@@ -65,6 +91,189 @@ public class ConsentNoticeTreeService {
                 dataItemRepository.findAllByOrganisationIdAndUuidIn(organisationId, itemUuids).stream()
                         .collect(Collectors.toMap(ConsentPersonalDataItem::getUuid, Function.identity()));
         return new ConsentNoticeTree(version, purposes, links, recipients, items);
+    }
+
+    /**
+     * Saves a draft's parts whole, in one transaction: every check runs first, and any problem refuses the save with
+     * all of them, item by item, with nothing written. Purposes and recipients are matched by uuid (updated, added, or
+     * voided when not sent; a voided one sent again comes back); a purpose's links by what they point at. Elements
+     * sent without translations keep theirs. The version row's version goes up by one.
+     */
+    @Transactional
+    public SavedTree save(String versionUuid, ConsentNoticeTreeContract contract) {
+        accessControlService.checkPrivilege(PrivilegeType.EditConsentNotice);
+        ConsentNoticeVersion version = versionService.lockEditable(versionUuid);
+        if (contract.version() == null || contract.version() != version.getVersion()) throw new BadRequestError("%s", STALE);
+        NoticeSaveResult result = checks.check(contract, catalogue(version), organisationId(), Set.of());
+        if (result.hasProblems()) throw new NoticeSaveRefused(result);
+        write(version, contract, true);
+        markChanged(version);
+        return new SavedTree(read(version), result.warnings());
+    }
+
+    /**
+     * Writes the contract's parts into a draft already checked and locked. With {@code removeMissing}, a purpose or
+     * recipient the contract doesn't name is voided (a whole-draft save); without, it is left alone (a bundle merge).
+     *
+     * @return whether anything changed
+     */
+    boolean write(ConsentNoticeVersion version, ConsentNoticeTreeContract contract, boolean removeMissing) {
+        boolean changed = writeVersionFields(version, contract);
+        Long organisationId = organisationId();
+
+        Map<String, ConsentNoticePurpose> purposes = new LinkedHashMap<>();
+        purposeRepository.findAllByConsentNoticeVersionAndOrganisationIdOrderByDisplayOrderAscIdAsc(version, organisationId)
+                .forEach(purpose -> purposes.put(purpose.getUuid(), purpose));
+        Map<Long, List<ConsentNoticePurposeLink>> linksByPurposeId = new HashMap<>();
+        linkRepository.findAllByConsentNoticeVersionAndOrganisationIdOrderByDisplayOrderAscIdAsc(version, organisationId)
+                .forEach(link -> linksByPurposeId.computeIfAbsent(link.getPurpose().getId(), id -> new ArrayList<>()).add(link));
+        Set<String> sent = new HashSet<>();
+        int order = 0;
+        for (PurposeContract sentPurpose : contract.purposes()) {
+            sent.add(sentPurpose.uuid());
+            ConsentNoticePurpose purpose = purposes.get(sentPurpose.uuid());
+            boolean isNew = purpose == null;
+            if (isNew) {
+                purpose = new ConsentNoticePurpose();
+                purpose.setUuid(sentPurpose.uuid());
+                purpose.setConsentNoticeVersion(version);
+            }
+            boolean purposeChanged = isNew;
+            purposeChanged |= set(purpose::getName, purpose::setName, sentPurpose.name());
+            purposeChanged |= set(purpose::getCategoryCode, purpose::setCategoryCode, sentPurpose.categoryCode());
+            purposeChanged |= set(purpose::getDetail, purpose::setDetail, sentPurpose.detail());
+            purposeChanged |= set(purpose::getDisplayOrder, purpose::setDisplayOrder, order++);
+            purposeChanged |= set(purpose::getDataItemCodes, purpose::setDataItemCodes, sentPurpose.dataItemCodes());
+            purposeChanged |= set(purpose::getOrgDataItemUuids, purpose::setOrgDataItemUuids, sentPurpose.orgDataItemUuids());
+            purposeChanged |= set(purpose::getTagCodes, purpose::setTagCodes, sentPurpose.tagCodes());
+            if (sentPurpose.translations() != null)
+                purposeChanged |= set(purpose::getTranslations, purpose::setTranslations, new JsonObject(sentPurpose.translations()));
+            purposeChanged |= set(purpose::isVoided, purpose::setVoided, false);
+            if (purposeChanged) {
+                purpose.updateAudit();
+                purpose = purposeRepository.save(purpose);
+                changed = true;
+            }
+            changed |= writeLinks(version, purpose, sentPurpose.links(), isNew ? List.of() : linksByPurposeId.getOrDefault(purpose.getId(), List.of()));
+        }
+        if (removeMissing) {
+            for (ConsentNoticePurpose purpose : purposes.values()) {
+                if (!sent.contains(purpose.getUuid()) && !purpose.isVoided()) {
+                    purpose.setVoided(true);
+                    purpose.updateAudit();
+                    purposeRepository.save(purpose);
+                    changed = true;
+                }
+            }
+        }
+
+        Map<String, ConsentNoticeRecipient> recipients = new LinkedHashMap<>();
+        recipientRepository.findAllByConsentNoticeVersionAndOrganisationIdOrderByDisplayOrderAscIdAsc(version, organisationId)
+                .forEach(recipient -> recipients.put(recipient.getUuid(), recipient));
+        sent.clear();
+        order = 0;
+        for (RecipientContract sentRecipient : contract.recipients()) {
+            sent.add(sentRecipient.uuid());
+            ConsentNoticeRecipient recipient = recipients.get(sentRecipient.uuid());
+            boolean recipientChanged = recipient == null;
+            if (recipient == null) {
+                recipient = new ConsentNoticeRecipient();
+                recipient.setUuid(sentRecipient.uuid());
+                recipient.setConsentNoticeVersion(version);
+            }
+            recipientChanged |= set(recipient::getTypeCode, recipient::setTypeCode, sentRecipient.typeCode());
+            recipientChanged |= set(recipient::getNames, recipient::setNames, sentRecipient.names());
+            recipientChanged |= set(recipient::getPurposeUuids, recipient::setPurposeUuids, sentRecipient.purposeUuids());
+            recipientChanged |= set(recipient::getDisplayOrder, recipient::setDisplayOrder, order++);
+            if (sentRecipient.translations() != null)
+                recipientChanged |= set(recipient::getTranslations, recipient::setTranslations, new JsonObject(sentRecipient.translations()));
+            recipientChanged |= set(recipient::isVoided, recipient::setVoided, false);
+            if (recipientChanged) {
+                recipient.updateAudit();
+                recipientRepository.save(recipient);
+                changed = true;
+            }
+        }
+        if (removeMissing) {
+            for (ConsentNoticeRecipient recipient : recipients.values()) {
+                if (!sent.contains(recipient.getUuid()) && !recipient.isVoided()) {
+                    recipient.setVoided(true);
+                    recipient.updateAudit();
+                    recipientRepository.save(recipient);
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
+    /**
+     * A purpose's links matched by what they point at: kept (and reordered), added, or voided when not sent.
+     */
+    private boolean writeLinks(ConsentNoticeVersion version, ConsentNoticePurpose purpose, List<LinkContract> sentLinks, List<ConsentNoticePurposeLink> existing) {
+        boolean changed = false;
+        Map<LinkContract, ConsentNoticePurposeLink> byTarget = new HashMap<>();
+        existing.forEach(link -> byTarget.putIfAbsent(toContract(link), link));
+        Set<LinkContract> sent = new HashSet<>();
+        int order = 0;
+        for (LinkContract sentLink : sentLinks) {
+            if (!sent.add(sentLink)) continue;
+            ConsentNoticePurposeLink link = byTarget.get(sentLink);
+            boolean linkChanged = link == null;
+            if (link == null) {
+                link = new ConsentNoticePurposeLink();
+                link.assignUUID();
+                link.setConsentNoticeVersion(version);
+                link.setPurpose(purpose);
+                if (sentLink.subjectTypeUuid() != null) link.setSubjectType(operationalTypeCheck.findSubjectType(sentLink.subjectTypeUuid()));
+                if (sentLink.programUuid() != null) link.setProgram(operationalTypeCheck.findProgram(sentLink.programUuid()));
+                if (sentLink.encounterTypeUuid() != null) link.setEncounterType(operationalTypeCheck.findEncounterType(sentLink.encounterTypeUuid()));
+            }
+            linkChanged |= set(link::getDisplayOrder, link::setDisplayOrder, order++);
+            linkChanged |= set(link::isVoided, link::setVoided, false);
+            if (linkChanged) {
+                link.updateAudit();
+                linkRepository.save(link);
+                changed = true;
+            }
+        }
+        for (Map.Entry<LinkContract, ConsentNoticePurposeLink> entry : byTarget.entrySet()) {
+            ConsentNoticePurposeLink link = entry.getValue();
+            if (!sent.contains(entry.getKey()) && !link.isVoided()) {
+                link.setVoided(true);
+                link.updateAudit();
+                linkRepository.save(link);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static boolean writeVersionFields(ConsentNoticeVersion version, ConsentNoticeTreeContract contract) {
+        boolean changed = set(version::getDomain, version::setDomain, contract.domain());
+        changed |= set(version::getHeadingCode, version::setHeadingCode, contract.headingCode());
+        changed |= set(version::getRetentionCount, version::setRetentionCount, contract.retentionCount());
+        changed |= set(version::getRetentionUnit, version::setRetentionUnit, contract.retentionUnit());
+        changed |= set(version::getRetentionTrigger, version::setRetentionTrigger, contract.retentionTrigger());
+        changed |= set(version::getWithdrawalChannels, version::setWithdrawalChannels, contract.withdrawalChannels());
+        changed |= set(version::getWithdrawalEffect, version::setWithdrawalEffect, contract.withdrawalEffect());
+        changed |= set(version::getReplyDays, version::setReplyDays, contract.replyDays());
+        return changed;
+    }
+
+    /**
+     * The version row records that its parts changed: its version goes up by one, so a copy opened before is stale.
+     */
+    void markChanged(ConsentNoticeVersion version) {
+        version.setVersion(version.getVersion() + 1);
+        version.updateAudit();
+        versionRepository.save(version);
+    }
+
+    private static <T> boolean set(Supplier<T> getter, Consumer<T> setter, T value) {
+        if (Objects.equals(getter.get(), value)) return false;
+        setter.accept(value);
+        return true;
     }
 
     /**

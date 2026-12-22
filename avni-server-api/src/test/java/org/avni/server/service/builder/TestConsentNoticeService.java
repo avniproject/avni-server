@@ -47,8 +47,15 @@ public class TestConsentNoticeService {
      * src/test/resources/consent/notice-v1-test.json. Test data only: the real set is imported per server.
      */
     public ConsentTemplateSet releaseNoticeV1(User returnTo) {
+        return releaseSet(noticeV1(), returnTo);
+    }
+
+    /**
+     * Imports and releases the given set, such as a changed copy of {@link #noticeV1()} under another name.
+     */
+    public ConsentTemplateSet releaseSet(JsonObject set, User returnTo) {
         testWebContextService.setUser(userRepository.getDefaultSuperAdmin());
-        ConsentTemplateSet imported = templateSetService.importSet(noticeV1(), null);
+        ConsentTemplateSet imported = templateSetService.importSet(set, null);
         ConsentTemplateSet released = templateSetService.release(imported.getUuid(), imported.getVersion());
         if (returnTo != null) testWebContextService.setUser(returnTo);
         return released;

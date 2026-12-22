@@ -7,7 +7,9 @@ import org.avni.server.domain.consent.PublishedConsentNotice;
 import org.avni.server.service.consent.ConsentNoticeTree;
 import org.avni.server.service.consent.ConsentNoticeTreeService;
 import org.avni.server.service.consent.ConsentNoticeVersionService;
+import org.avni.server.service.consent.NoticeSaveRefused;
 import org.avni.server.service.consent.NoticeSaveResult;
+import org.avni.server.web.request.consent.ConsentNoticeTreeContract;
 import org.avni.server.util.BadRequestError;
 import org.avni.server.util.ReactAdminUtil;
 import org.springframework.http.HttpStatus;
@@ -60,6 +62,18 @@ public class ConsentNoticeController {
         ConsentNoticeVersion version = versionService.get(uuid);
         ConsentNoticeTree tree = treeService.read(version);
         return withTree(version, versionService.publishedNotices(List.of(version)).get(version.getId()), tree, treeService.warnings(tree));
+    }
+
+    /**
+     * Saves the draft's parts whole (avniproject/avni-server#1140). A refusal over items answers every problem in
+     * {@code problems}, each naming its element and field.
+     */
+    @PutMapping("/{uuid}")
+    @Transactional
+    @PreAuthorize(value = "hasAnyAuthority('user')")
+    public Map<String, Object> save(@PathVariable String uuid, @RequestBody ConsentNoticeTreeContract contract) {
+        ConsentNoticeTreeService.SavedTree saved = treeService.save(uuid, contract);
+        return withTree(saved.tree().version(), null, saved.tree(), saved.warnings());
     }
 
     @PostMapping("/{uuid}/clone")
@@ -118,6 +132,14 @@ public class ConsentNoticeController {
     @ExceptionHandler(BadRequestError.class)
     public ResponseEntity<Object> badRequest(BadRequestError e) {
         return ResponseEntity.badRequest().body(ReactAdminUtil.generateJsonError(e.getMessage()));
+    }
+
+    @ExceptionHandler(NoticeSaveRefused.class)
+    public ResponseEntity<Object> saveRefused(NoticeSaveRefused e) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("message", e.getMessage());
+        body.put("problems", e.getProblems());
+        return ResponseEntity.badRequest().body(body);
     }
 
     @ExceptionHandler(AvniAccessException.class)
