@@ -306,6 +306,19 @@ public class ConsentNoticeBundleTest extends AbstractControllerIntegrationTest {
         dataItemService.create(new ConsentPersonalDataItemContract(null, "Ration card number", "ID_NUMBERS", false, null, null));
     }
 
+    @Test
+    public void dataItemNamedLikeAnotherLiveItemIsRefusedNamingIt() throws Exception {
+        Map<String, String> bundle = exportADraftWithPurpose();
+        TestDataSetupService.TestOrganisationData c = destination();
+        dataItemService.create(new ConsentPersonalDataItemContract("c-item", "ration CARD", "ID_NUMBERS", false, null, null));
+
+        BadRequestError refused = assertThrows(BadRequestError.class, () -> bundleService().saveDataItemsFromBundle(items(bundle)));
+
+        assertEquals("Personal data item Ration card (a-item) can't be merged: this organisation already has a personal data item named ration CARD", refused.getMessage());
+        setUser(userRepository.getDefaultSuperAdmin());
+        assertEquals(List.of("c-item"), jdbcTemplate.queryForList("select uuid from consent_personal_data_item where organisation_id = ?", String.class, c.getOrganisationId()));
+    }
+
     private SubjectType cPerson;
 
     /**

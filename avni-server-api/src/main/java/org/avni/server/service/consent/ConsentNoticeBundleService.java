@@ -86,6 +86,10 @@ public class ConsentNoticeBundleService {
             }
             boolean changed = isNew;
             if (!voided) {
+                ConsentPersonalDataItem sameName = dataItemRepository.findFirstByOrganisationIdAndNameIgnoreCaseAndIsVoidedFalse(organisationId, name);
+                if (sameName != null && !sameName.getUuid().equals(incoming.uuid()))
+                    throw new BadRequestError("Personal data item %s (%s) can't be merged: this organisation already has a personal data item named %s",
+                            name, incoming.uuid(), sameName.getName());
                 changed |= !Objects.equals(item.getName(), name);
                 item.setName(name);
             }
