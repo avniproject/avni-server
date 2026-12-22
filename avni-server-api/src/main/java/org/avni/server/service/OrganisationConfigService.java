@@ -11,6 +11,8 @@ import org.avni.server.dao.SubjectTypeRepository;
 import org.avni.server.domain.*;
 import org.avni.server.framework.security.UserContextHolder;
 import org.avni.server.projection.ConceptProjection;
+import org.avni.server.service.consent.DataProtectionContactValidator;
+import org.avni.server.util.RegionUtil;
 import org.avni.server.util.ObjectMapperSingleton;
 import org.avni.server.util.ReactAdminUtil;
 import org.avni.server.web.request.OrganisationConfigRequest;
@@ -29,6 +31,7 @@ import org.springframework.util.StringUtils;
 
 import java.util.*;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -69,12 +72,42 @@ public class OrganisationConfigService implements NonScopeAwareService {
         organisationConfig.setOrganisationId(organisation.getId());
         organisationConfig.setUuid(request.getUuid() == null ? java.util.UUID.randomUUID().toString() : request.getUuid());
         JsonObject incomingSettings = request.getSettings();
-        stampSqliteSnapshotGenerationTimestamps(organisationConfig.getSettings(), incomingSettings);
+        JsonObject storedSettings = organisationConfig.getSettings();
+        validateContactIfChanged(incomingSettings, storedSettings, () -> organisation.getAccount() != null
+                ? organisation.getAccount().getRegion() : RegionUtil.getCurrentUserRegion());
+        incomingSettings = keepStoredContactWhenAbsent(incomingSettings, storedSettings);
+        stampSqliteSnapshotGenerationTimestamps(storedSettings, incomingSettings);
         organisationConfig.setSettings(incomingSettings);
         organisationConfig.setWorklistUpdationRule(request.getWorklistUpdationRule());
         organisationConfig.updateLastModifiedDateTime();
         organisationConfigRepository.save(organisationConfig);
         return organisationConfig;
+    }
+
+    /**
+     * The data protection contact is checked before anything is written, because updateOrganisationConfigSettings
+     * merges into the stored settings in place. A request that does not carry the contact leaves it alone. A
+     * contact equal to the stored one is not checked again, so a contact saved before a rule changed does not
+     * block other saves that happen to send it back. Once a contact is stored it cannot be cleared: null, an
+     * empty object or an empty string fail the same checks as any other contact.
+     */
+    private void validateContactIfChanged(JsonObject incoming, JsonObject stored, Supplier<String> region) {
+        if (incoming == null || !incoming.containsKey(DataProtectionContactValidator.KEY)) return;
+        Object next = incoming.get(DataProtectionContactValidator.KEY);
+        Object current = stored == null ? null : stored.get(DataProtectionContactValidator.KEY);
+        if (Objects.equals(next, current)) return;
+        DataProtectionContactValidator.validate(next, region.get());
+    }
+
+    /** For a path that replaces settings whole: the stored contact survives a request that does not carry one. */
+    private JsonObject keepStoredContactWhenAbsent(JsonObject incoming, JsonObject stored) {
+        Object storedContact = stored == null ? null : stored.get(DataProtectionContactValidator.KEY);
+        if (storedContact == null) return incoming;
+        JsonObject kept = incoming == null ? new JsonObject() : incoming;
+        if (!kept.containsKey(DataProtectionContactValidator.KEY)) {
+            kept.put(DataProtectionContactValidator.KEY, storedContact);
+        }
+        return kept;
     }
 
     private void stampSqliteSnapshotGenerationTimestamps(JsonObject previousSettings, JsonObject incomingSettings) {
@@ -279,6 +312,7 @@ public class OrganisationConfigService implements NonScopeAwareService {
                 .stream().findFirst()
                 .orElse(new OrganisationConfig());
         JsonObject jsonObject = organisationConfig.getSettings();
+        validateContactIfChanged(new JsonObject().with(key, settingObject), jsonObject, RegionUtil::getCurrentUserRegion);
         jsonObject.with(key, settingObject);
         organisationConfig.updateLastModifiedDateTime();
         organisationConfigRepository.save(organisationConfig);
@@ -291,6 +325,7 @@ public class OrganisationConfigService implements NonScopeAwareService {
         if (organisationConfig == null) {
             organisationConfig = new OrganisationConfig();
         }
+        validateContactIfChanged(settings, organisationConfig.getSettings(), RegionUtil::getCurrentUserRegion);
         organisationConfig.setOrganisationId(organisationId);
         organisationConfig.setUuid(java.util.UUID.randomUUID().toString());
         organisationConfig.updateLastModifiedDateTime();
@@ -309,7 +344,7 @@ public class OrganisationConfigService implements NonScopeAwareService {
 
     @Transactional
     public OrganisationConfig updateOrganisationConfig(OrganisationConfigRequest request, OrganisationConfig organisationConfig) {
-
+        validateContactIfChanged(request.getSettings(), organisationConfig.getSettings(), RegionUtil::getCurrentUserRegion);
         if (request.getWorklistUpdationRule() != null)
             organisationConfig.setWorklistUpdationRule(request.getWorklistUpdationRule());
         if (request.getSettings() != null) {
