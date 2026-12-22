@@ -23,7 +23,9 @@ public class StorageManagementService {
             "program_enrolment",
             "program_encounter",
             "entity_approval_status",
-            "subject_migration"
+            "subject_migration",
+            "consent",
+            "consent_withdrawal"
     );
     private static final Logger logger = LoggerFactory.getLogger(StorageManagementService.class);
 

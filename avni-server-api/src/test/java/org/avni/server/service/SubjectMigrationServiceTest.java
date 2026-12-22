@@ -1,6 +1,8 @@
 package org.avni.server.service;
 
 import org.avni.server.dao.*;
+import org.avni.server.dao.consent.ConsentRepository;
+import org.avni.server.dao.consent.ConsentWithdrawalRepository;
 import org.avni.server.dao.individualRelationship.IndividualRelationshipRepository;
 import org.avni.server.domain.*;
 import org.avni.server.domain.metadata.SubjectTypeBuilder;
@@ -64,6 +66,10 @@ public class SubjectMigrationServiceTest {
     private IndividualService individualService;
     @Mock
     private AvniJobRepository avniJobRepository;
+    @Mock
+    private ConsentRepository consentRepository;
+    @Mock
+    private ConsentWithdrawalRepository consentWithdrawalRepository;
 
     private SubjectMigrationService subjectMigrationService;
 
@@ -74,12 +80,32 @@ public class SubjectMigrationServiceTest {
                 subjectTypeRepository, individualRepository, encounterRepository, programEnrolmentRepository,
                 programEncounterRepository, groupSubjectRepository, addressLevelService, checklistRepository,
                 checklistItemRepository, individualRelationshipRepository, accessControlService, locationRepository,
-                conceptRepository, individualService, avniJobRepository);
+                conceptRepository, individualService, avniJobRepository, consentRepository, consentWithdrawalRepository);
 
         Concept textConcept = new Concept();
         textConcept.setUuid(SYNC_CONCEPT_1_UUID);
         textConcept.setDataType(ConceptDataType.Text.toString());
         when(conceptRepository.findByUuid(SYNC_CONCEPT_1_UUID)).thenReturn(textConcept);
+    }
+
+    @Test
+    public void movingAPersonMovesTheirConsentsAndWithdrawals() {
+        AddressLevel from = new AddressLevel();
+        from.setId(1L);
+        AddressLevel to = new AddressLevel();
+        to.setId(2L);
+        Individual individual = new Individual();
+        individual.setId(10L);
+        individual.setUuid("person");
+        individual.setAddressLevel(from);
+        individual.setObservations(new ObservationCollection());
+        individual.setSubjectType(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity().build());
+        when(individualRepository.findByUuid("person")).thenReturn(individual);
+
+        subjectMigrationService.markSubjectMigrationIfRequired("person", null, to, null, new ObservationCollection(), false);
+
+        verify(consentRepository).updateSyncAttributesForIndividual(10L, 2L, null, null);
+        verify(consentWithdrawalRepository).updateSyncAttributesForIndividual(10L, 2L, null, null);
     }
 
     @Test
