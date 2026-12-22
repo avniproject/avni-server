@@ -250,7 +250,7 @@ public class ConsentPersonalDataItemControllerIntegrationTest extends AbstractCo
     @Test
     public void noReleasedWordingSetIs404WithItsReason() throws Exception {
         setUser(userRepository.getDefaultSuperAdmin());
-        jdbcTemplate.execute("TRUNCATE consent_notice_purpose_link, consent_notice_recipient, consent_notice_purpose, consent_personal_data_item, published_consent_notice, consent_notice_version, consent_template_set_language, consent_template_set");
+        jdbcTemplate.execute("TRUNCATE consent_withdrawal, consent, consent_notice_purpose_link, consent_notice_recipient, consent_notice_purpose, consent_personal_data_item, published_consent_notice, consent_notice_version, consent_template_set_language, consent_template_set");
         asAdmin(organisationData);
 
         perform("POST", ROUTE, item(null, "Ration card", "ID_NUMBERS", false))
