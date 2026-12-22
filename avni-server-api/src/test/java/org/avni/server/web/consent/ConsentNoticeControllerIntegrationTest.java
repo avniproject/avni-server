@@ -29,6 +29,8 @@ import org.joda.time.DateTime;
 import org.junit.Before;
 import org.junit.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
@@ -59,7 +61,7 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
     private TestSubjectTypeService testSubjectTypeService;
     @Autowired
     private TestConsentNoticeService testConsentNoticeService;
-    @Autowired
+    @SpyBean
     private ConsentNoticeVersionRepository versionRepository;
     @Autowired
     private PublishedConsentNoticeRepository publishedRepository;
@@ -219,6 +221,146 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
         executor.shutdown();
         assertTrue(String.valueOf(refused.getCause()), refused.getCause() instanceof BadRequestError);
         assertTrue(refused.getCause().getMessage(), refused.getCause().getMessage().startsWith("A draft already exists for Person (version 1)"));
+    }
+
+    @Test
+    public void publishSupersedesInOneTransaction() throws Exception {
+        PublishedConsentNotice first = publishFirst();
+        Map<String, Object> before = noticeRow("2026.1.0");
+        Thread.sleep(20);
+        ConsentNoticeVersion clone = cloneOf(first);
+
+        service.publish(clone.getUuid(), "2026.2.0", false);
+
+        Map<String, Object> after = noticeRow("2026.1.0");
+        assertEquals("superseded", after.get("status"));
+        assertEquals(Integer.valueOf(1), jdbcTemplate.queryForObject("select count(*)::int from public.published_consent_notice where status = 'live'", Integer.class));
+        assertEquals("live", noticeRow("2026.2.0").get("status"));
+        assertTrue("the replaced notice must sync again", ((java.sql.Timestamp) after.get("last_modified_date_time")).after((java.sql.Timestamp) before.get("last_modified_date_time")));
+        assertEquals((Integer) before.get("version") + 1, after.get("version"));
+        assertEquals(before.get("documents").toString(), after.get("documents").toString());
+        assertEquals("published", versionRow(clone.getUuid()).get("status"));
+        assertEquals("published", versionRow(first.getConsentNoticeVersion().getUuid()).get("status"));
+    }
+
+    @Test
+    public void aFailedPublishChangesNothing() {
+        PublishedConsentNotice first = publishFirst();
+        ConsentNoticeVersion clone = cloneOf(first);
+        org.mockito.Mockito.doThrow(new IllegalStateException("the disk filled up"))
+                .when(versionRepository).saveAndFlush(org.mockito.ArgumentMatchers.argThat((ConsentNoticeVersion v) -> v != null && v.isPublished()));
+
+        RuntimeException failed = assertThrows(RuntimeException.class, () -> service.publish(clone.getUuid(), "2026.2.0", true));
+        assertTrue(String.valueOf(failed.getMessage()), String.valueOf(failed.getMessage()).contains("the disk filled up"));
+        org.mockito.Mockito.reset(versionRepository);
+        assertNothingChanged(clone);
+
+        BadRequestError duplicate = assertThrows(BadRequestError.class, () -> service.publish(clone.getUuid(), "2026.1.0", true));
+        assertTrue(duplicate.getMessage(), duplicate.getMessage().contains("2026.1.0"));
+        assertNothingChanged(clone);
+        assertEquals("the draft stays editable", "2026.2.0", service.publish(clone.getUuid(), "2026.2.0", true).getVersionLabel());
+    }
+
+    @Test
+    public void aPublishedVersionCanNoLongerBeChanged() {
+        PublishedConsentNotice first = publishFirst();
+        ConsentNoticeVersion published = service.get(first.getConsentNoticeVersion().getUuid());
+
+        BadRequestError again = assertThrows(BadRequestError.class, () -> service.publish(published.getUuid(), "2026.2.0", true));
+        assertTrue(again.getMessage(), again.getMessage().contains("Version 2026.1.0 is published and can't be changed"));
+        published.setVersionOrder(9);
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> versionRepository.saveAndFlush(published));
+        assertEquals(1, versionRow(published.getUuid()).get("version_order"));
+    }
+
+    @Test
+    public void contactSnapshotTakenAtPublish() throws Exception {
+        publishFirst();
+        Map<String, Object> before = noticeRow("2026.1.0");
+        Map<String, Object> changed = new java.util.LinkedHashMap<>(TestConsentNoticeService.contact());
+        changed.put("name", "B. Someone Else");
+
+        mockMvc.perform(MockMvcRequestBuilders.put("/organisationConfig").contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("settings", Map.of("dataProtectionContact", changed)))))
+                .andExpect(status().isOk());
+
+        Map<String, Object> after = noticeRow("2026.1.0");
+        assertTrue(after.get("contact_snapshot").toString(), after.get("contact_snapshot").toString().contains("A. Person"));
+        assertEquals(before.get("contact_snapshot").toString(), after.get("contact_snapshot").toString());
+        assertEquals(before.get("documents").toString(), after.get("documents").toString());
+    }
+
+    @Test
+    public void templateSetReleaseDoesNotTouchPublished() {
+        publishFirst();
+        Map<String, Object> before = noticeRow("2026.1.0");
+
+        testConsentNoticeService.releaseWordingSet("notice.v2", organisationData.getUser());
+
+        Map<String, Object> after = noticeRow("2026.1.0");
+        assertEquals(before.get("documents").toString(), after.get("documents").toString());
+        assertEquals(templateSet.getId().intValue(), ((Number) after.get("template_set_id")).intValue());
+    }
+
+    @Test
+    public void publishComposesWithdrawalNoticePerLanguage() throws Exception {
+        publishFirst();
+
+        Map<?, ?> documents = mapper.readValue(noticeRow("2026.1.0").get("documents").toString(), Map.class);
+        assertFalse(documents.isEmpty());
+        for (Object document : documents.values()) {
+            assertFalse(((List<?>) ((Map<?, ?>) document).get("withdrawalSections")).isEmpty());
+        }
+    }
+
+    /**
+     * The fields avni-models' PublishedConsentNotice.fromResource reads from what avni-server#1145 will serve.
+     */
+    @Test
+    public void publishedNoticeMatchesThePhoneModel() throws Exception {
+        publishFirst();
+        Map<String, Object> row = noticeRow("2026.1.0");
+
+        Map<?, ?> documents = mapper.readValue(row.get("documents").toString(), Map.class);
+        assertEquals(List.of("en"), List.copyOf(documents.keySet()));
+        Map<?, ?> english = (Map<?, ?>) documents.get("en");
+        assertTrue(english.get("sections") instanceof List);
+        assertTrue(english.get("withdrawalSections") instanceof List);
+        assertTrue(String.valueOf(english.get("hash")).matches("^[0-9a-f]{64}$"));
+        assertEquals(List.of("en"), mapper.readValue(row.get("complete_languages").toString(), List.class));
+        assertEquals(Boolean.TRUE, row.get("reconsent_required"));
+        assertEquals(1, row.get("version_order"));
+        assertNotNull(row.get("published_date_time"));
+        assertEquals(Boolean.FALSE, row.get("is_voided"));
+    }
+
+    private PublishedConsentNotice publishFirst() {
+        asAdmin();
+        testConsentNoticeService.giveContact(organisationRepository.findOne(organisationData.getOrganisationId()));
+        ConsentNoticeVersion draft = service.createDraft(subjectType.getUuid());
+        return service.publish(draft.getUuid(), "2026.1.0", true);
+    }
+
+    /**
+     * Until the clone task, a second draft of the same subject type started after the first was published.
+     */
+    private ConsentNoticeVersion cloneOf(PublishedConsentNotice notice) {
+        return service.createDraft(subjectType.getUuid());
+    }
+
+    private void assertNothingChanged(ConsentNoticeVersion draft) {
+        assertEquals("live", noticeRow("2026.1.0").get("status"));
+        assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from public.published_consent_notice where version_label = '2026.2.0'", Integer.class));
+        assertEquals("draft", versionRow(draft.getUuid()).get("status"));
+        assertNull(versionRow(draft.getUuid()).get("version_label"));
+    }
+
+    private Map<String, Object> noticeRow(String label) {
+        return jdbcTemplate.queryForMap("select * from public.published_consent_notice where version_label = ?", label);
+    }
+
+    private Map<String, Object> versionRow(String uuid) {
+        return jdbcTemplate.queryForMap("select * from public.consent_notice_version where uuid = ?", uuid);
     }
 
     private User asAdmin() {
