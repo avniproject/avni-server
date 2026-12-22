@@ -44,6 +44,19 @@ public class SubjectTypeConsentService {
         this.formMappingService = formMappingService;
     }
 
+    /**
+     * Consent applies only to Person and Individual subject types, so a subject type with consent on cannot be changed to
+     * any other type while consent is on.
+     */
+    public static boolean typeChangeLeavesConsentOnWrongType(SubjectType stored, String requestedType) {
+        return stored != null && SubjectTypeConsentSettings.isConsentRequired(stored.getSettings())
+                && !CONSENT_SUBJECT_TYPES.contains(Subject.valueOf(requestedType));
+    }
+
+    public static String typeChangeRefusal(SubjectType stored, String requestedType) {
+        return String.format("Switch consent off before changing %s to %s.", stored.getName(), requestedType);
+    }
+
     public SubjectTypeConsentResponse save(String subjectTypeUuid, SubjectTypeConsentRequest request) {
         SubjectType subjectType = subjectTypeRepository.findByUuid(subjectTypeUuid);
         // A parent organisation's subject type is visible to its children but is not theirs to change.

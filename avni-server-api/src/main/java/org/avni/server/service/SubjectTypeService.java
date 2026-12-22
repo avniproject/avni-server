@@ -1,6 +1,9 @@
 package org.avni.server.service;
 
+import org.avni.server.service.consent.ConsentSwitchRefused;
+import org.avni.server.service.consent.SubjectTypeConsentService;
 import org.avni.server.service.consent.SubjectTypeConsentSettings;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 import org.avni.server.application.Subject;
@@ -102,6 +105,10 @@ public class SubjectTypeService implements NonScopeAwareService {
     }
 
     public SubjectTypeUpsertResponse saveSubjectType(SubjectTypeContract subjectTypeRequest, boolean skipAttendanceSeed, boolean skipSettingsValidation) {
+        return saveSubjectType(subjectTypeRequest, skipAttendanceSeed, skipSettingsValidation, false);
+    }
+
+    private SubjectTypeUpsertResponse saveSubjectType(SubjectTypeContract subjectTypeRequest, boolean skipAttendanceSeed, boolean skipSettingsValidation, boolean fromBundle) {
         logger.info(String.format("Creating subjectType: %s", subjectTypeRequest.toString()));
         SubjectType subjectType = subjectTypeRepository.findByUuid(subjectTypeRequest.getUuid());
         boolean isSubjectTypeNotPresentInDB = (subjectType == null);
@@ -115,6 +122,17 @@ public class SubjectTypeService implements NonScopeAwareService {
         // runs before concepts.json), so the strict UUID-resolves check would falsely fail every import.
         if (!skipSettingsValidation) {
             validateRemovalReasonConceptSetting(subjectTypeRequest.getSettings());
+        }
+        // Consent applies only to Person and Individual subject types (avniproject/avni-server#1145). The bulk save is
+        // refused; a bundle upload or template apply clears consent instead, so a bundle is never refused half way.
+        boolean clearConsent = !isSubjectTypeNotPresentInDB
+                && SubjectTypeConsentService.typeChangeLeavesConsentOnWrongType(subjectType, subjectTypeRequest.getType());
+        if (clearConsent && !fromBundle) {
+            throw new ConsentSwitchRefused(HttpStatus.BAD_REQUEST, SubjectTypeConsentService.typeChangeRefusal(subjectType, subjectTypeRequest.getType()));
+        }
+        if (clearConsent) {
+            logger.warn(String.format("Consent switched off for subject type %s: the bundle changes it to %s, where consent cannot apply.",
+                    subjectType.getUuid(), subjectTypeRequest.getType()));
         }
         subjectType.setUuid(subjectTypeRequest.getUuid());
         subjectType.setVoided(subjectTypeRequest.isVoided());
@@ -143,7 +161,8 @@ public class SubjectTypeService implements NonScopeAwareService {
         subjectType.setNameHelpText(subjectTypeRequest.getNameHelpText());
         // The bulk save, a bundle upload and a template apply never change the consent switch (avniproject/avni-server#1145).
         JsonObject incomingSettings = subjectTypeRequest.getSettings() != null ? subjectTypeRequest.getSettings() : getDefaultSettings();
-        subjectType.setSettings(SubjectTypeConsentSettings.keepStoredConsentKeys(incomingSettings, isSubjectTypeNotPresentInDB ? null : subjectType.getSettings()));
+        subjectType.setSettings(clearConsent ? SubjectTypeConsentSettings.withoutConsentKeys(incomingSettings)
+                : SubjectTypeConsentSettings.keepStoredConsentKeys(incomingSettings, isSubjectTypeNotPresentInDB ? null : subjectType.getSettings()));
         subjectType.setAttendanceEnabled(subjectTypeRequest.isAttendanceEnabled());
         subjectType = subjectTypeRepository.save(subjectType);
         if (!skipAttendanceSeed) {
@@ -427,7 +446,7 @@ public class SubjectTypeService implements NonScopeAwareService {
                 // included). Seeding here would mint a destination-only row with a fresh UUID
                 // that the bundle row's INSERT then collides with on the partial unique index
                 // (subject_type_id, lower(name)) WHERE is_voided = false.
-                SubjectTypeUpsertResponse response = this.saveSubjectType(subjectTypeContract, true, true);
+                SubjectTypeUpsertResponse response = this.saveSubjectType(subjectTypeContract, true, true, true);
                 if (response.isSubjectTypeNotPresentInDB() && Subject.valueOf(subjectTypeContract.getType()).equals(Subject.User)) {
                     userService.ensureSubjectsForUserSubjectType(response.getSubjectType());
                 }

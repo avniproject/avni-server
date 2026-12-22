@@ -484,6 +484,39 @@ public class SubjectTypeConsentSwitchTest extends AbstractControllerIntegrationT
         assertEquals(Subject.Group, reload().getType());
     }
 
+    @Test
+    public void bulkSaveChangingTypeAwayFromPersonWhileConsentOnIsRefused() throws Exception {
+        storeSettings(consentOn());
+        SubjectTypeContract contract = SubjectTypeContract.fromSubjectType(reload());
+        contract.setType("Household");
+        contract.setHousehold(true);
+        contract.setIsGroup(true);
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/subjectTypes").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(List.of(contract))))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.message").value("Switch consent off before changing Person to Household."));
+        assertEquals(Subject.Person, reload().getType());
+        assertEquals(consentOn(), reload().getSettings());
+    }
+
+    @Test
+    public void bundleChangingTypeAwayFromPersonWhileConsentOnClearsConsent() {
+        storeSettings(consentOn());
+        SubjectTypeContract fromBundle = SubjectTypeContract.fromSubjectType(reload());
+        fromBundle.setType("Household");
+        fromBundle.setHousehold(true);
+        fromBundle.setIsGroup(true);
+        fromBundle.setSettings(new JsonObject().with("displayPlannedEncounters", true));
+
+        subjectTypeService.saveSubjectTypesFromBundle(new SubjectTypeContract[]{fromBundle});
+
+        SubjectType saved = reload();
+        assertEquals(Subject.Household, saved.getType());
+        assertNoConsentKeys(saved.getSettings());
+        assertEquals(true, saved.getSettings().get("displayPlannedEncounters"));
+    }
+
     private Map<String, Object> appDesignerPage() throws Exception {
         String body = mockMvc.perform(get("/web/subjectType/" + operationalId())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         @SuppressWarnings("unchecked") Map<String, Object> page = mapper.readValue(body, Map.class);

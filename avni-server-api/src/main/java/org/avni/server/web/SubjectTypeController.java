@@ -20,6 +20,7 @@ import org.avni.server.domain.accessControl.PrivilegeType;
 import org.avni.server.domain.util.EntityUtil;
 import org.avni.server.service.*;
 import org.avni.server.service.accessControl.AccessControlService;
+import org.avni.server.service.consent.ConsentSwitchRefused;
 import org.avni.server.service.consent.SubjectTypeConsentService;
 import org.avni.server.service.consent.SubjectTypeConsentSettings;
 import org.avni.server.util.ReactAdminUtil;
@@ -35,11 +36,13 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.EntityModel;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -247,10 +250,8 @@ public class SubjectTypeController implements RestControllerResourceProcessor<Su
         SubjectType subjectType = operationalSubjectType.getSubjectType();
         // Consent applies only to Person and Individual subject types (avniproject/avni-server#1145). A bundle upload
         // keeps the stored switch silently instead, so a bundle is never refused half way.
-        if (SubjectTypeConsentSettings.isConsentRequired(subjectType.getSettings())
-                && !SubjectTypeConsentService.CONSENT_SUBJECT_TYPES.contains(Subject.valueOf(request.getType()))) {
-            return ResponseEntity.badRequest().body(ReactAdminUtil.generateJsonError(
-                    String.format("Switch consent off before changing %s to %s.", subjectType.getName(), request.getType())));
+        if (SubjectTypeConsentService.typeChangeLeavesConsentOnWrongType(subjectType, request.getType())) {
+            return ResponseEntity.badRequest().body(ReactAdminUtil.generateJsonError(SubjectTypeConsentService.typeChangeRefusal(subjectType, request.getType())));
         }
         boolean wasAttendanceEnabled = subjectType.isAttendanceEnabled();
         boolean requestedIsGroup = Subject.Group.toString().equals(request.getType()) || Subject.Household.toString().equals(request.getType());
@@ -382,5 +383,11 @@ public class SubjectTypeController implements RestControllerResourceProcessor<Su
             attendanceType.setVoided(contract.isVoided());
             attendanceTypeService.save(attendanceType);
         }
+    }
+
+    // The bulk save's refusal of a type change while consent is on (avniproject/avni-server#1145).
+    @ExceptionHandler(ConsentSwitchRefused.class)
+    public ResponseEntity<Map<String, String>> consentRefused(ConsentSwitchRefused e) {
+        return ResponseEntity.status(e.getStatus()).contentType(MediaType.APPLICATION_JSON).body(ReactAdminUtil.generateJsonError(e.getMessage()));
     }
 }
