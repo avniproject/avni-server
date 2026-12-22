@@ -126,7 +126,7 @@ public class ConsentNoticeTreeService {
      *
      * @return whether anything changed
      */
-    boolean write(ConsentNoticeVersion version, ConsentNoticeTreeContract contract, boolean removeMissing) {
+    public boolean write(ConsentNoticeVersion version, ConsentNoticeTreeContract contract, boolean removeMissing) {
         boolean changed = writeVersionFields(version, contract);
         Long organisationId = organisationId();
 
@@ -273,7 +273,7 @@ public class ConsentNoticeTreeService {
     /**
      * The version row records that its parts changed: its version goes up by one, so a copy opened before is stale.
      */
-    void markChanged(ConsentNoticeVersion version) {
+    public void markChanged(ConsentNoticeVersion version) {
         version.setVersion(version.getVersion() + 1);
         version.updateAudit();
         versionRepository.save(version);

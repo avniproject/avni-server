@@ -15,6 +15,10 @@ import org.avni.server.service.BundleService;
 import org.avni.server.service.builder.TestConsentNoticeService;
 import org.avni.server.service.builder.TestDataSetupService;
 import org.avni.server.service.builder.TestSubjectTypeService;
+import org.avni.server.domain.JsonObject;
+import org.avni.server.domain.accessControl.AvniAccessException;
+import org.avni.server.util.BadRequestError;
+import org.avni.server.web.request.consent.ConsentNoticeTreeContract;
 import org.avni.server.web.request.consent.ConsentPersonalDataItemContract;
 import org.junit.After;
 import org.junit.Before;
@@ -50,6 +54,10 @@ public class ConsentNoticeBundleTest extends AbstractControllerIntegrationTest {
     private ConsentPersonalDataItemService dataItemService;
     @Autowired
     private BundleService bundleService;
+    @Autowired
+    private ConsentNoticeBundleService consentNoticeBundleService;
+    @Autowired
+    private ConsentNoticeTreeService treeService;
     @Autowired
     private GroupRepository groupRepository;
     @Autowired
@@ -140,6 +148,201 @@ public class ConsentNoticeBundleTest extends AbstractControllerIntegrationTest {
         assertFalse(everything.contains("published_consent_notice"));
         assertFalse(everything.contains("2026.1.0"));
         assertFalse(files.keySet().stream().anyMatch(name -> name.toLowerCase().contains("published")));
+    }
+
+    // ---- upload into another organisation, C, which has the same subject type (imported earlier in a real upload) ----
+
+    @Test
+    public void importMergesIntoTheDestinationDraft() throws Exception {
+        Map<String, String> bundle = exportADraftWithPurpose();
+        TestDataSetupService.TestOrganisationData c = destination();
+        ConsentNoticeVersion cDraft = versionService.createDraft(cPerson);
+        treeService.save(cDraft.getUuid(), TestConsentNoticeService.completeTree(0, cPerson.getUuid()));
+        String p2 = treeService.read(versionService.get(cDraft.getUuid())).purposes().get(0).getUuid();
+
+        upload(bundle);
+
+        List<String> purposes = treeService.read(versionService.get(cDraft.getUuid())).purposes().stream().map(p -> p.getUuid()).toList();
+        assertEquals(Set.of("a-p1", p2), Set.copyOf(purposes));
+        assertEquals("Ration card", dataItemService.get("a-item").getName());
+        assertEquals(1, jdbcTemplate.queryForObject("select count(*)::int from consent_notice_version where organisation_id = ?", Integer.class, c.getOrganisationId()).intValue());
+    }
+
+    /**
+     * Himesh, 10 Dec: an upload into an organisation with only a live notice makes a draft from it and changes nothing
+     * published.
+     */
+    @Test
+    public void importIntoAnOrganisationWithOnlyALiveVersionMakesADraftAndChangesNothingPublished() throws Exception {
+        Map<String, String> bundle = exportADraftWithPurpose();
+        TestDataSetupService.TestOrganisationData c = destination();
+        testConsentNoticeService.giveContact(organisationRepository.findOne(c.getOrganisationId()));
+        ConsentNoticeVersion live = testConsentNoticeService.publishableDraft(cPerson);
+        versionService.publish(live.getUuid(), "2026.1.0", true);
+        setUser(userRepository.getDefaultSuperAdmin());
+        List<Map<String, Object>> before = publishedRows(c);
+        asAdmin(c);
+
+        upload(bundle);
+
+        setUser(userRepository.getDefaultSuperAdmin());
+        assertEquals(before, publishedRows(c));
+        Map<String, Object> draft = jdbcTemplate.queryForMap("select * from consent_notice_version where organisation_id = ? and status = 'draft'", c.getOrganisationId());
+        assertEquals(jdbcTemplate.queryForObject("select id from consent_notice_version where uuid = ?", Integer.class, live.getUuid()), draft.get("cloned_from_id"));
+        assertEquals(Integer.valueOf(1), jdbcTemplate.queryForObject("select count(*)::int from consent_notice_purpose where consent_notice_version_id = ? and uuid = 'a-p1'", Integer.class, draft.get("id")));
+    }
+
+    @Test
+    public void uploadingTheSameBundleTwiceChangesNothingTheSecondTime() throws Exception {
+        Map<String, String> bundle = exportADraftWithPurpose();
+        TestDataSetupService.TestOrganisationData c = destination();
+        upload(bundle);
+        setUser(userRepository.getDefaultSuperAdmin());
+        List<Map<String, Object>> before = everyNoticeRow(c);
+        assertFalse(before.isEmpty());
+        asAdmin(c);
+        Thread.sleep(20);
+
+        upload(bundle);
+
+        setUser(userRepository.getDefaultSuperAdmin());
+        assertEquals(before, everyNoticeRow(c));
+    }
+
+    @Test
+    public void importWithoutEditConsentNoticeIsRefused() throws Exception {
+        Map<String, String> bundle = exportADraftWithPurpose();
+        TestDataSetupService.TestOrganisationData c = destination();
+        setUser(c.getUser2());
+
+        assertThrows(AvniAccessException.class, () -> bundleService().saveDataItemsFromBundle(items(bundle)));
+        assertThrows(AvniAccessException.class, () -> bundleService().saveElementsFromBundle(elements(bundle)));
+        setUser(userRepository.getDefaultSuperAdmin());
+        assertTrue(everyNoticeRow(c).isEmpty());
+    }
+
+    /**
+     * Testing Gotcha 2, adapted: the destination's draft is on a later set that retires a code the bundle carries. It
+     * merges; the warning goes to the server log (Q4).
+     */
+    @Test
+    public void bundleWithARetiredCodeStillMerges() throws Exception {
+        Map<String, String> bundle = exportADraftWithPurpose();
+        JsonObject retiring = TestConsentNoticeService.noticeV1();
+        retiring.put("name", "notice.v2");
+        ((Map<String, Object>) ((Map<String, Object>) retiring.get("structure")).get("tags"))
+                .put("ORAL_CANCER", Map.of("group", "DOMAIN", "disclosure", false, "deprecatedIn", "notice.v2", "replacedBy", "BREAST_CANCER"));
+        testConsentNoticeService.releaseSet(retiring, null);
+        TestDataSetupService.TestOrganisationData c = destination();
+
+        upload(bundle);
+
+        setUser(userRepository.getDefaultSuperAdmin());
+        assertEquals("[\"ORAL_CANCER\", \"SCREENING\"]", jdbcTemplate.queryForObject("select tag_codes::text from consent_notice_purpose where uuid = 'a-p1' and organisation_id = ?", String.class, c.getOrganisationId()));
+    }
+
+    @Test
+    public void codeMissingFromTheDestinationsSetRefusesTheFileNamingIt() throws Exception {
+        Map<String, String> bundle = exportADraftWithPurpose();
+        bundle.put("consentNoticeElements.json", bundle.get("consentNoticeElements.json").replace("\"ORAL_CANCER\"", "\"GONE_TAG\""));
+        TestDataSetupService.TestOrganisationData c = destination();
+        bundleService().saveDataItemsFromBundle(items(bundle));
+
+        BadRequestError refused = assertThrows(BadRequestError.class, () -> bundleService().saveElementsFromBundle(elements(bundle)));
+
+        assertEquals("consentNoticeElements.json can't be merged into the Person notice draft: Purpose \"Rations\": tag: GONE_TAG isn't in Avni's wording set notice.v1", refused.getMessage());
+        setUser(userRepository.getDefaultSuperAdmin());
+        assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from consent_notice_purpose where organisation_id = ?", Integer.class, c.getOrganisationId()));
+    }
+
+    @Test
+    public void dataItemsMergeByUuidAndAVoidFreesTheName() throws Exception {
+        Map<String, String> first = exportADraftWithPurpose();
+        TestDataSetupService.TestOrganisationData c = destination();
+        upload(first);
+        asAdmin(a);
+        dataItemService.update("a-item", new ConsentPersonalDataItemContract(null, "Ration card number", "ID_NUMBERS", true, null, null));
+        dataItemService.create(new ConsentPersonalDataItemContract("a-new", "Boat", "LIVELIHOODS", false, null, null));
+        dataItemService.voidItem(dataItemService.create(new ConsentPersonalDataItemContract("a-never", "Never seen", "LIVELIHOODS", false, null, null)).getUuid());
+        Map<String, String> second = export(a);
+        asAdmin(c);
+
+        bundleService().saveDataItemsFromBundle(items(second));
+        assertEquals("Ration card number", dataItemService.get("a-item").getName());
+        assertTrue(dataItemService.get("a-item").isSensitive());
+        assertEquals("Boat", dataItemService.get("a-new").getName());
+        assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> dataItemService.get("a-never"));
+
+        asAdmin(a);
+        dataItemService.voidItem("a-item");
+        Map<String, String> third = export(a);
+        asAdmin(c);
+        bundleService().saveDataItemsFromBundle(items(third));
+
+        assertTrue(dataItemService.get("a-item").isVoided());
+        dataItemService.create(new ConsentPersonalDataItemContract(null, "Ration card number", "ID_NUMBERS", false, null, null));
+    }
+
+    private SubjectType cPerson;
+
+    /**
+     * Organisation C, outside the group, with a Person subject type of the same uuid as A's, as a bundle upload's
+     * subjectTypes.json leaves it. Signed in as C's admin.
+     */
+    private TestDataSetupService.TestOrganisationData destination() {
+        TestDataSetupService.TestOrganisationData c = testDataSetupService.setupOrganisation("bundlec");
+        asAdmin(c);
+        cPerson = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity().setUuid(aPerson.getUuid()).setName("Person").build());
+        return c;
+    }
+
+    private Map<String, String> exportADraftWithPurpose() throws Exception {
+        asAdmin(a);
+        dataItemService.create(new ConsentPersonalDataItemContract("a-item", "Ration card", "ID_NUMBERS", false, null, null));
+        ConsentNoticeVersion draft = versionService.createDraft(aPerson);
+        ConsentNoticeTreeContract tree = TestConsentNoticeService.completeTree(0, aPerson.getUuid());
+        var purpose = tree.purposes().get(0);
+        treeService.save(draft.getUuid(), new ConsentNoticeTreeContract(0, null, tree.domain(), tree.headingCode(), tree.retentionCount(), tree.retentionUnit(),
+                tree.retentionTrigger(), tree.withdrawalChannels(), tree.withdrawalEffect(), tree.replyDays(),
+                List.of(new ConsentNoticeTreeContract.PurposeContract("a-p1", "Rations", purpose.categoryCode(), null, purpose.dataItemCodes(), List.of("a-item"),
+                        purpose.tagCodes(), purpose.links(), new JsonObject().with("hi_IN", Map.of("name", Map.of("text", "Rashan", "source", "Rations"))))),
+                List.of(new ConsentNoticeTreeContract.RecipientContract("a-r1", "HEALTH_PROVIDER", "District hospital", List.of("a-p1"), null))));
+        return export(a);
+    }
+
+    private void upload(Map<String, String> bundle) throws Exception {
+        bundleService().saveDataItemsFromBundle(items(bundle));
+        bundleService().saveElementsFromBundle(elements(bundle));
+    }
+
+    private ConsentNoticeBundleService bundleService() {
+        return consentNoticeBundleService;
+    }
+
+    private ConsentPersonalDataItemContract[] items(Map<String, String> bundle) throws Exception {
+        return mapper.readValue(bundle.get("consentPersonalDataItems.json"), ConsentPersonalDataItemContract[].class);
+    }
+
+    private ConsentNoticeTreeContract[] elements(Map<String, String> bundle) throws Exception {
+        return mapper.readValue(bundle.get("consentNoticeElements.json"), ConsentNoticeTreeContract[].class);
+    }
+
+    private List<Map<String, Object>> publishedRows(TestDataSetupService.TestOrganisationData organisation) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        rows.addAll(jdbcTemplate.queryForList("select * from published_consent_notice where organisation_id = ? order by id", organisation.getOrganisationId()));
+        rows.addAll(jdbcTemplate.queryForList("select * from consent_notice_version where organisation_id = ? and status = 'published' order by id", organisation.getOrganisationId()));
+        rows.addAll(jdbcTemplate.queryForList("select p.* from consent_notice_purpose p join consent_notice_version v on v.id = p.consent_notice_version_id where v.status = 'published' and p.organisation_id = ? order by p.id", organisation.getOrganisationId()));
+        rows.addAll(jdbcTemplate.queryForList("select l.* from consent_notice_purpose_link l join consent_notice_version v on v.id = l.consent_notice_version_id where v.status = 'published' and l.organisation_id = ? order by l.id", organisation.getOrganisationId()));
+        rows.addAll(jdbcTemplate.queryForList("select r.* from consent_notice_recipient r join consent_notice_version v on v.id = r.consent_notice_version_id where v.status = 'published' and r.organisation_id = ? order by r.id", organisation.getOrganisationId()));
+        return rows;
+    }
+
+    private List<Map<String, Object>> everyNoticeRow(TestDataSetupService.TestOrganisationData organisation) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (String table : List.of("consent_notice_version", "published_consent_notice", "consent_notice_purpose", "consent_notice_purpose_link",
+                "consent_notice_recipient", "consent_personal_data_item"))
+            rows.addAll(jdbcTemplate.queryForList("select * from " + table + " where organisation_id = ? order by id", organisation.getOrganisationId()));
+        return rows;
     }
 
     private Map<String, String> export(TestDataSetupService.TestOrganisationData organisation) throws Exception {
