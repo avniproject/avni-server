@@ -83,7 +83,9 @@ public class SyncConfiguration implements WebMvcConfigurer {
             "approvalStatus",
             "dashboardSectionCardMapping",
             "dashboardSection",
-            "dashboardFilter"
+            "dashboardFilter",
+            // Only the sync route: the bare and by-id addresses stay unmapped 404s (avniproject/avni-server#1144).
+            "publishedConsentNotice/search"
     ).map(path-> "/" + path + "/**").toArray(String[]::new);
 
     @Autowired
