@@ -1,5 +1,6 @@
 package org.avni.server.service;
 
+import org.avni.server.service.consent.SubjectTypeConsentService;
 import org.avni.server.application.*;
 import org.avni.server.dao.EncounterTypeRepository;
 import org.avni.server.dao.ProgramRepository;
@@ -498,6 +499,9 @@ public class FormMappingService implements NonScopeAwareService {
         return getUniqueEncounterTypes(formMappingRepository.getAllProgramEncounterTypeFormMapping(subjectTypes, programs), FormType.ProgramEncounter);
     }
 
+    public static final String CONSENT_FORM_ON_PERSON_OR_INDIVIDUAL_ONLY =
+            "A Consent or Consent Withdrawal form can only be attached to a Person or Individual subject type.";
+
     public static final String CONSENT_FORM_ON_SUBJECT_TYPE_ONLY =
             "A Consent or Consent Withdrawal form can only be attached to a subject type, not to a programme or a visit type.";
 
@@ -522,6 +526,11 @@ public class FormMappingService implements NonScopeAwareService {
         if (!formType.isConsentForm()) return;
         if (formMapping.getSubjectType() == null || formMapping.getProgram() != null || formMapping.getEncounterType() != null) {
             throw new ValidationException(CONSENT_FORM_ON_SUBJECT_TYPE_ONLY);
+        }
+        // Consent can be switched on only for these types, so a consent form on any other could never be used
+        // (avniproject/avni-server#1145).
+        if (!SubjectTypeConsentService.CONSENT_SUBJECT_TYPES.contains(formMapping.getSubjectType().getType())) {
+            throw new ValidationException(CONSENT_FORM_ON_PERSON_OR_INDIVIDUAL_ONLY);
         }
     }
 }

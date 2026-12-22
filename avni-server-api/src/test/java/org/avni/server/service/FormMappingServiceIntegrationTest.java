@@ -34,6 +34,7 @@ import org.springframework.test.context.jdbc.Sql;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -623,6 +624,40 @@ public class FormMappingServiceIntegrationTest extends AbstractControllerIntegra
             fail("Expected the mapping to be refused");
         } catch (ValidationException e) {
             assertEquals(message, e.getMessage());
+        }
+    }
+
+    @Test
+    public void consentFormOnASubjectTypeThatIsNotAPersonOrIndividualIsRefused() {
+        for (org.avni.server.application.Subject type : List.of(org.avni.server.application.Subject.Group,
+                org.avni.server.application.Subject.Household, org.avni.server.application.Subject.User)) {
+            SubjectType other = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity()
+                    .setName("consent" + type).setUuid("consent" + type).setType(type).build());
+            for (FormType formType : List.of(FormType.Consent, FormType.ConsentWithdrawal)) {
+                FormMappingContract contract = requestFor(formType, null, null);
+                contract.setSubjectTypeUUID(other.getUuid());
+                try {
+                    formMappingService.createOrUpdateFormMapping(contract);
+                    fail("Expected a " + formType + " form on a " + type + " subject type to be refused");
+                } catch (ValidationException e) {
+                    assertEquals(FormMappingService.CONSENT_FORM_ON_PERSON_OR_INDIVIDUAL_ONLY, e.getMessage());
+                }
+            }
+        }
+    }
+
+    @Test
+    public void switchingAFormOnAGroupSubjectTypeToConsentIsRefused() throws Exception {
+        SubjectType household = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity()
+                .setName("consentHousehold").setUuid("consentHousehold").setType(org.avni.server.application.Subject.Household).build());
+        Form form = saveFormOfType(FormType.BeneficiaryIdentification);
+        formMappingRepository.saveFormMapping(new FormMappingBuilder().withForm(form).withSubjectType(household).build());
+
+        try {
+            formService.saveForm(formContractOfType(form, FormType.Consent));
+            fail("Expected a Consent form on a Household subject type to be refused");
+        } catch (ValidationException e) {
+            assertEquals(FormMappingService.CONSENT_FORM_ON_PERSON_OR_INDIVIDUAL_ONLY, e.getMessage());
         }
     }
 
