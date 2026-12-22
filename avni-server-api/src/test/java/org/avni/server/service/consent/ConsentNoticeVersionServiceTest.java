@@ -85,6 +85,29 @@ public class ConsentNoticeVersionServiceTest {
         UserContextHolder.clear();
     }
 
+    // Every write to a draft's parts (avniproject/avni-server#1140, the bundle import) goes through lockEditable, so it
+    // waits for a publish in progress on the same version and then sees it published.
+    @Test
+    public void lockEditableLocksTheDraftBeforeCheckingIt() {
+        ConsentNoticeVersion draft = new ConsentNoticeVersion();
+        when(versionRepository.findByUuidAndOrganisationIdForUpdate("draft-uuid", ORG_ID)).thenReturn(draft);
+
+        assertSame(draft, service.lockEditable("draft-uuid"));
+        verify(versionRepository).findByUuidAndOrganisationIdForUpdate("draft-uuid", ORG_ID);
+        verify(versionRepository, never()).findByUuidAndOrganisationId(any(), any());
+    }
+
+    @Test
+    public void lockEditableRefusesAPublishedVersionAndAnUnknownOne() {
+        ConsentNoticeVersion published = new ConsentNoticeVersion();
+        published.markPublished("2026.1.0");
+        when(versionRepository.findByUuidAndOrganisationIdForUpdate("published-uuid", ORG_ID)).thenReturn(published);
+
+        BadRequestError error = assertThrows(BadRequestError.class, () -> service.lockEditable("published-uuid"));
+        assertTrue(error.getMessage(), error.getMessage().contains("2026.1.0 is published and can't be changed"));
+        assertThrows(EntityNotFoundException.class, () -> service.lockEditable("nobody"));
+    }
+
     @Test
     public void secondDraftForSameSubjectTypeIsRefused() {
         ConsentNoticeVersion existing = new ConsentNoticeVersion();

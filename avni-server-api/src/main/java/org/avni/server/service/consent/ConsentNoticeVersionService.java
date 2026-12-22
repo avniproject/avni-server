@@ -200,6 +200,19 @@ public class ConsentNoticeVersionService {
         return notice;
     }
 
+    /**
+     * The only way to load a version for a write to its parts (avniproject/avni-server#1140, the bundle import). The row is
+     * locked for the rest of the caller's transaction, as publish locks it, so an edit waits for a publish in progress
+     * and then sees the version published, instead of changing parts the published notice was composed from.
+     */
+    @Transactional
+    public ConsentNoticeVersion lockEditable(String versionUuid) {
+        ConsentNoticeVersion version = versionRepository.findByUuidAndOrganisationIdForUpdate(versionUuid, organisationId());
+        if (version == null) throw new EntityNotFoundException(String.format("Notice version %s not found", versionUuid));
+        assertEditable(version);
+        return version;
+    }
+
     public void assertEditable(ConsentNoticeVersion version) {
         if (version.isPublished())
             throw new BadRequestError("Version %s is published and can't be changed. Clone it to make a new draft", version.getVersionLabel());
