@@ -15,6 +15,8 @@ import org.avni.server.application.FormMapping;
 import org.avni.server.dao.*;
 import org.avni.server.dao.application.*;
 import org.avni.server.dao.consent.ConsentNoticePurposeLinkRepository;
+import org.avni.server.dao.consent.ConsentRepository;
+import org.avni.server.dao.consent.ConsentWithdrawalRepository;
 import org.avni.server.dao.consent.ConsentNoticePurposeRepository;
 import org.avni.server.dao.consent.ConsentNoticeRecipientRepository;
 import org.avni.server.dao.consent.ConsentNoticeVersionRepository;
@@ -151,6 +153,8 @@ public class OrganisationService {
     private final ProgramEnrolmentRepository programEnrolmentRepository;
     private final EncounterRepository encounterRepository;
     private final IndividualRepository individualRepository;
+    private final ConsentRepository consentRepository;
+    private final ConsentWithdrawalRepository consentWithdrawalRepository;
     private final EntityApprovalStatusRepository entityApprovalStatusRepository;
     private final CommentRepository commentRepository;
     private final CommentThreadRepository commentThreadRepository;
@@ -265,6 +269,8 @@ public class OrganisationService {
                                ProgramEnrolmentRepository programEnrolmentRepository,
                                EncounterRepository encounterRepository,
                                IndividualRepository individualRepository,
+                               ConsentRepository consentRepository,
+                               ConsentWithdrawalRepository consentWithdrawalRepository,
                                EntityApprovalStatusRepository entityApprovalStatusRepository,
                                CommentRepository commentRepository,
                                CommentThreadRepository commentThreadRepository,
@@ -368,6 +374,8 @@ public class OrganisationService {
         this.programEnrolmentRepository = programEnrolmentRepository;
         this.encounterRepository = encounterRepository;
         this.individualRepository = individualRepository;
+        this.consentRepository = consentRepository;
+        this.consentWithdrawalRepository = consentWithdrawalRepository;
         this.entityApprovalStatusRepository = entityApprovalStatusRepository;
         this.commentRepository = commentRepository;
         this.commentThreadRepository = commentThreadRepository;
@@ -479,6 +487,8 @@ public class OrganisationService {
                 taskUnAssignmentRepository,
                 taskRepository,
                 userSubjectRepository,
+                consentWithdrawalRepository,
+                consentRepository,
                 individualRepository,
                 resetSyncRepository,
         };
@@ -510,6 +520,8 @@ public class OrganisationService {
                 "task_unassignment",
                 "task",
                 "user_subject",
+                "consent_withdrawal",
+                "consent",
                 "individual",
                 "reset_sync"
         );
