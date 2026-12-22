@@ -31,9 +31,15 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.Assert.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -61,6 +67,10 @@ public class SubjectTypeConsentSwitchTest extends AbstractControllerIntegrationT
     private SubjectTypeService subjectTypeService;
     @Autowired
     private GroupRepository groupRepository;
+    @Autowired
+    private org.avni.server.service.OrganisationService organisationService;
+    @Autowired
+    private org.avni.server.service.BundleService bundleService;
     @Autowired
     private TestConsentNoticeService testConsentNoticeService;
     @Autowired
@@ -312,6 +322,85 @@ public class SubjectTypeConsentSwitchTest extends AbstractControllerIntegrationT
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.message").value(message));
         assertEquals(before, subjectTypeRepository.findByUuid(subjectType.getUuid()).getSettings());
+    }
+
+    // Task 7: the switch stays out of bundles and template organisations
+
+    @Test
+    public void consentSwitchIsNotExported() throws Exception {
+        storeSettings(consentOn());
+
+        List<Map<String, Object>> exported = exportedSubjectTypes(exportSubjectTypes(own.getOrganisationId()));
+
+        assertFalse(exported.isEmpty());
+        for (Map<String, Object> subjectType : exported) {
+            @SuppressWarnings("unchecked") Map<String, Object> settings = (Map<String, Object>) subjectType.get("settings");
+            assertNoConsentKeys(settings == null ? null : new JsonObject(settings));
+        }
+        @SuppressWarnings("unchecked") Map<String, Object> personSettings = (Map<String, Object>) exported.stream()
+                .filter(subjectType -> person.getUuid().equals(subjectType.get("uuid"))).findFirst().orElseThrow().get("settings");
+        assertEquals(true, personSettings.get("displayPlannedEncounters"));
+    }
+
+    @Test
+    public void exportDoesNotChangeStoredSettings() throws Exception {
+        storeSettings(consentOn());
+        SubjectType before = reload();
+        org.joda.time.DateTime lastModified = before.getLastModifiedDateTime();
+        int version = before.getVersion();
+
+        exportSubjectTypes(own.getOrganisationId());
+
+        SubjectType after = reload();
+        assertEquals(consentOn(), after.getSettings());
+        assertEquals(lastModified, after.getLastModifiedDateTime());
+        assertEquals(version, after.getVersion());
+    }
+
+    /**
+     * The template apply job uploads the template's bundle and runs the bundle import. The job itself is not run here;
+     * this generates the template's bundle as applyTemplate does and imports its subjectTypes.json as the job does.
+     */
+    @Test
+    public void templateOrganisationApplyLeavesConsentOff() throws Exception {
+        storeSettings(consentOn());
+        TestDataSetupService.TestOrganisationData destination = testDataSetupService.setupOrganisation("stconsentdest");
+        asAdmin(destination);
+
+        ByteArrayOutputStream bundle = bundleService.generateBundleForOrg(own.getOrganisationId());
+        SubjectTypeContract[] contracts = mapper.readValue(zipEntry(bundle, "subjectTypes.json"), SubjectTypeContract[].class);
+        subjectTypeService.saveSubjectTypesFromBundle(contracts);
+
+        SubjectType applied = subjectTypeRepository.findByUuid(person.getUuid());
+        assertEquals(String.valueOf(destination.getOrganisationId()), String.valueOf(applied.getOrganisationId()));
+        assertNoConsentKeys(applied.getSettings());
+    }
+
+    private static JsonObject consentOn() {
+        return new JsonObject().with("displayPlannedEncounters", true).with("consentRequired", true).with("consentSwitchedOnDateTime", D)
+                .with("minorGuardianAllowed", true).with("disabilityGuardianAllowed", false);
+    }
+
+    private ByteArrayOutputStream exportSubjectTypes(Long organisationId) throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            organisationService.addSubjectTypesJson(organisationId, zip);
+        }
+        return bytes;
+    }
+
+    private List<Map<String, Object>> exportedSubjectTypes(ByteArrayOutputStream zip) throws Exception {
+        @SuppressWarnings("unchecked") List<Map<String, Object>> subjectTypes = mapper.readValue(zipEntry(zip, "subjectTypes.json"), List.class);
+        return subjectTypes;
+    }
+
+    private static String zipEntry(ByteArrayOutputStream zip, String name) throws Exception {
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip.toByteArray()))) {
+            for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+                if (entry.getName().equals(name)) return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            }
+        }
+        throw new AssertionError(name + " not in the bundle");
     }
 
     private Map<String, Object> appDesignerPage() throws Exception {

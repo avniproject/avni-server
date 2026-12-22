@@ -1,5 +1,6 @@
 package org.avni.server.service;
 
+import org.avni.server.service.consent.SubjectTypeConsentSettings;
 import com.fasterxml.jackson.core.PrettyPrinter;
 import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
 import org.apache.commons.io.IOUtils;
@@ -819,7 +820,13 @@ public class OrganisationService {
 
     public void addSubjectTypesJson(Long orgId, ZipOutputStream zos) throws IOException {
         Stream<SubjectType> subjectTypes = subjectTypeRepository.findAllByOrganisationId(orgId).stream();
-        List<SubjectTypeContract> subjectTypeContracts = subjectTypes.map(SubjectTypeContract::fromSubjectType)
+        // A downloaded bundle never carries the consent switch (avniproject/avni-server#1145). A copy, so the stored
+        // subject type is not changed.
+        List<SubjectTypeContract> subjectTypeContracts = subjectTypes.map(subjectType -> {
+                    SubjectTypeContract contract = SubjectTypeContract.fromSubjectType(subjectType);
+                    contract.setSettings(SubjectTypeConsentSettings.withoutConsentKeys(contract.getSettings()));
+                    return contract;
+                })
                 .collect(Collectors.toList());
         addFileToZip(zos, "subjectTypes.json", subjectTypeContracts);
     }
