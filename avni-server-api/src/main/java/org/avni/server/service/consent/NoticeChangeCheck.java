@@ -32,6 +32,9 @@ public final class NoticeChangeCheck {
 
     public static List<NoticeChange> compare(NoticeSnapshot live, NoticeSnapshot draft, Function<String, String> label) {
         List<NoticeChange> changes = new ArrayList<>();
+        if (!Objects.equals(live.domain(), draft.domain()) || !Objects.equals(live.headingCode(), draft.headingCode())) {
+            changes.add(new NoticeChange("noticeEdited", null, false, "The notice's heading or the kind of work it describes was edited"));
+        }
         comparePurposes(live, draft, label, changes);
         compareRecipients(live, draft, changes);
         compareRetention(live, draft, changes);

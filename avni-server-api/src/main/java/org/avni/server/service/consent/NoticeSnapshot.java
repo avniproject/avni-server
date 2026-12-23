@@ -9,6 +9,8 @@ import java.util.Set;
  * trigger; a null count means no limit is set. Elements are matched by uuid, which a clone keeps.
  */
 public record NoticeSnapshot(String templateSetUuid,
+                             String domain,
+                             String headingCode,
                              Integer retentionCount,
                              String retentionUnit,
                              String retentionTrigger,

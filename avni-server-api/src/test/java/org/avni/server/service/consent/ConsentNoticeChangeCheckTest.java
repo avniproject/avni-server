@@ -34,7 +34,7 @@ public class ConsentNoticeChangeCheckTest {
     }
 
     private static NoticeSnapshot notice(List<PurposeSnapshot> purposes, List<RecipientSnapshot> recipients) {
-        return new NoticeSnapshot("set1", 12, "MONTHS", "AFTER_LAST_SERVICE", Set.of("PHONE"), "STOP_USING", 7,
+        return new NoticeSnapshot("set1", "HEALTH", "BEFORE_WE_REGISTER_YOU", 12, "MONTHS", "AFTER_LAST_SERVICE", Set.of("PHONE"), "STOP_USING", 7,
                 purposes, recipients, Map.of("name", "A Person"));
     }
 
@@ -43,7 +43,7 @@ public class ConsentNoticeChangeCheckTest {
     }
 
     private static NoticeSnapshot with(NoticeSnapshot n, String unit, Integer count, String trigger) {
-        return new NoticeSnapshot(n.templateSetUuid(), count, unit, trigger, n.withdrawalChannels(), n.withdrawalEffect(),
+        return new NoticeSnapshot(n.templateSetUuid(), n.domain(), n.headingCode(), count, unit, trigger, n.withdrawalChannels(), n.withdrawalEffect(),
                 n.replyDays(), n.purposes(), n.recipients(), n.contact());
     }
 
@@ -174,7 +174,7 @@ public class ConsentNoticeChangeCheckTest {
     @Test
     public void contactChangeIsWordingOnly() {
         NoticeSnapshot b = base();
-        NoticeSnapshot draft = new NoticeSnapshot(b.templateSetUuid(), 12, "MONTHS", "AFTER_LAST_SERVICE", b.withdrawalChannels(),
+        NoticeSnapshot draft = new NoticeSnapshot(b.templateSetUuid(), b.domain(), b.headingCode(), 12, "MONTHS", "AFTER_LAST_SERVICE", b.withdrawalChannels(),
                 b.withdrawalEffect(), b.replyDays(), b.purposes(), b.recipients(), Map.of("name", "Someone Else"));
         NoticeChange change = only(compare(b, draft), "contactChanged", false);
         assertNull(change.elementUuid());
@@ -183,7 +183,7 @@ public class ConsentNoticeChangeCheckTest {
     @Test
     public void wordingSetChangeIsWordingOnly() {
         NoticeSnapshot b = base();
-        NoticeSnapshot draft = new NoticeSnapshot("set2", 12, "MONTHS", "AFTER_LAST_SERVICE", b.withdrawalChannels(),
+        NoticeSnapshot draft = new NoticeSnapshot("set2", b.domain(), b.headingCode(), 12, "MONTHS", "AFTER_LAST_SERVICE", b.withdrawalChannels(),
                 b.withdrawalEffect(), b.replyDays(), b.purposes(), b.recipients(), b.contact());
         only(compare(b, draft), "wordingSetChanged", false);
     }
@@ -191,9 +191,22 @@ public class ConsentNoticeChangeCheckTest {
     @Test
     public void withdrawalChangeIsWordingOnly() {
         NoticeSnapshot b = base();
-        NoticeSnapshot draft = new NoticeSnapshot(b.templateSetUuid(), 12, "MONTHS", "AFTER_LAST_SERVICE", Set.of("PHONE", "EMAIL"),
+        NoticeSnapshot draft = new NoticeSnapshot(b.templateSetUuid(), b.domain(), b.headingCode(), 12, "MONTHS", "AFTER_LAST_SERVICE", Set.of("PHONE", "EMAIL"),
                 b.withdrawalEffect(), 14, b.purposes(), b.recipients(), b.contact());
         only(compare(b, draft), "withdrawalChanged", false);
+    }
+
+    @Test
+    public void domainOrHeadingEditIsWordingOnly() {
+        NoticeSnapshot b = base();
+        NoticeSnapshot newDomain = new NoticeSnapshot(b.templateSetUuid(), "EDUCATION", b.headingCode(), 12, "MONTHS", "AFTER_LAST_SERVICE",
+                b.withdrawalChannels(), b.withdrawalEffect(), b.replyDays(), b.purposes(), b.recipients(), b.contact());
+        NoticeChange change = only(compare(b, newDomain), "noticeEdited", false);
+        assertNull(change.elementUuid());
+        assertEquals("The notice's heading or the kind of work it describes was edited", change.text());
+        NoticeSnapshot newHeading = new NoticeSnapshot(b.templateSetUuid(), b.domain(), "BEFORE_WE_ENROL_YOU", 12, "MONTHS", "AFTER_LAST_SERVICE",
+                b.withdrawalChannels(), b.withdrawalEffect(), b.replyDays(), b.purposes(), b.recipients(), b.contact());
+        only(compare(b, newHeading), "noticeEdited", false);
     }
 
     @Test

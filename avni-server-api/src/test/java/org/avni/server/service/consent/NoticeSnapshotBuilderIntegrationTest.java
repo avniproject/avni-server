@@ -93,6 +93,8 @@ public class NoticeSnapshotBuilderIntegrationTest extends AbstractControllerInte
 
         NoticeSnapshot snapshot = read.snapshot();
         assertEquals(templateSet.getUuid(), snapshot.templateSetUuid());
+        assertEquals("HEALTH", snapshot.domain());
+        assertEquals("BEFORE_WE_REGISTER_YOU", snapshot.headingCode());
         assertEquals(Integer.valueOf(5), snapshot.retentionCount());
         assertEquals("YEARS", snapshot.retentionUnit());
         assertEquals("LAST_VISIT", snapshot.retentionTrigger());

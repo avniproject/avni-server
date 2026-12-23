@@ -53,7 +53,7 @@ public class NoticeSnapshotBuilder {
         }).toList();
         tree.orgDataItemsByUuid().values().forEach(item -> labels.put("orgDataItems." + item.getUuid(), item.getName()));
         List<RecipientSnapshot> recipients = tree.recipients().stream().map(NoticeSnapshotBuilder::recipientOf).toList();
-        NoticeSnapshot snapshot = new NoticeSnapshot(version.getTemplateSet().getUuid(), version.getRetentionCount(), version.getRetentionUnit(),
+        NoticeSnapshot snapshot = new NoticeSnapshot(version.getTemplateSet().getUuid(), version.getDomain(), version.getHeadingCode(), version.getRetentionCount(), version.getRetentionUnit(),
                 version.getRetentionTrigger(), set(version.getWithdrawalChannels()), version.getWithdrawalEffect(), version.getReplyDays(),
                 purposes, recipients, contact);
         return new Read(snapshot, labels);
