@@ -142,6 +142,8 @@ public class ConsentService {
 
     private Individual person(String uuid) {
         Individual individual = uuid == null ? null : individualRepository.findByUuid(uuid);
+        // Row-level security also shows an organisation group's people; a phone only holds its own organisation's.
+        if (individual != null && !Objects.equals(individual.getOrganisationId(), organisationId())) individual = null;
         if (individual == null) throw new ConsentUploadRefused(String.format("Person %s is not on the server.", uuid));
         Subject kind = individual.getSubjectType().getType();
         if (kind != Subject.Person && kind != Subject.Individual)
