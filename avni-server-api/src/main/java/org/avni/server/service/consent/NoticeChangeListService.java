@@ -8,13 +8,17 @@ import org.avni.server.framework.security.UserContextHolder;
 import org.avni.server.service.OrganisationConfigService;
 import org.avni.server.util.BadRequestError;
 import org.avni.server.util.ObjectMapperSingleton;
+import org.joda.time.DateTime;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * What changed in a draft since its subject type's live notice, with the label and the consent-again choice to
@@ -66,10 +70,22 @@ public class NoticeChangeListService {
         // The draft's wording names what it has; the live version's names what the draft dropped
         Map<String, String> labels = new HashMap<>(was.labels());
         labels.putAll(now.labels());
-        List<NoticeChange> changes = NoticeChangeCheck.compare(was.snapshot(), now.snapshot(), labels::get);
+        List<NoticeChange> changes = new ArrayList<>(NoticeChangeCheck.compare(was.snapshot(), now.snapshot(), labels::get));
+        changes.addAll(NoticeChangeCheck.dataItemsEditedSince(was.snapshot(), now.snapshot(),
+                editedSince(now.orgDataItemsModified(), live.getPublishedDateTime()), labels::get));
         boolean anyFreshConsent = changes.stream().anyMatch(NoticeChange::needsFreshConsent);
         NoticeLabelSuggester.Suggestion suggestion = NoticeLabelSuggester.suggest(usedLabels, live.getVersionLabel(), anyFreshConsent, year);
         return new ChangeList(live.getConsentNoticeVersion().getUuid(), live.getVersionLabel(), changes, suggestion.label(), suggestion.reconsent());
+    }
+
+    /**
+     * Items saved at or after the moment of publishing, or all of them when that moment is unknown: doubt resolves
+     * toward asking people again.
+     */
+    private static Set<String> editedSince(Map<String, DateTime> modified, DateTime publishedAt) {
+        return modified.entrySet().stream()
+                .filter(entry -> publishedAt == null || entry.getValue() == null || !entry.getValue().isBefore(publishedAt))
+                .map(Map.Entry::getKey).collect(Collectors.toSet());
     }
 
     /**

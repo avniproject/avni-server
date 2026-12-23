@@ -6,6 +6,7 @@ import org.avni.server.domain.consent.ConsentNoticeRecipient;
 import org.avni.server.domain.consent.ConsentNoticeVersion;
 import org.avni.server.service.consent.NoticeSnapshot.PurposeSnapshot;
 import org.avni.server.service.consent.NoticeSnapshot.RecipientSnapshot;
+import org.joda.time.DateTime;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,8 +34,10 @@ public class NoticeSnapshotBuilder {
     /**
      * @param snapshot the version as compared
      * @param labels   English names by key: dataItems.&lt;CODE&gt;, tags.&lt;CODE&gt; and orgDataItems.&lt;uuid&gt;
+     * @param orgDataItemsModified when each organisation data item the version's purposes name was last saved, by
+     *                             uuid. The items are edited in place, so this is how an edit after publishing shows.
      */
-    public record Read(NoticeSnapshot snapshot, Map<String, String> labels) {
+    public record Read(NoticeSnapshot snapshot, Map<String, String> labels, Map<String, DateTime> orgDataItemsModified) {
     }
 
     /**
@@ -51,12 +54,16 @@ public class NoticeSnapshotBuilder {
             purpose.getTagCodes().forEach(code -> labels.put("tags." + code, catalogue.label("tags", code)));
             return purposeOf(purpose, tree.linksOf(purpose));
         }).toList();
-        tree.orgDataItemsByUuid().values().forEach(item -> labels.put("orgDataItems." + item.getUuid(), item.getName()));
+        Map<String, DateTime> modified = new HashMap<>();
+        tree.orgDataItemsByUuid().values().forEach(item -> {
+            labels.put("orgDataItems." + item.getUuid(), item.getName());
+            modified.put(item.getUuid(), item.getLastModifiedDateTime());
+        });
         List<RecipientSnapshot> recipients = tree.recipients().stream().map(NoticeSnapshotBuilder::recipientOf).toList();
         NoticeSnapshot snapshot = new NoticeSnapshot(version.getTemplateSet().getUuid(), version.getDomain(), version.getHeadingCode(), version.getRetentionCount(), version.getRetentionUnit(),
                 version.getRetentionTrigger(), set(version.getWithdrawalChannels()), version.getWithdrawalEffect(), version.getReplyDays(),
                 purposes, recipients, contact);
-        return new Read(snapshot, labels);
+        return new Read(snapshot, labels, modified);
     }
 
     private static PurposeSnapshot purposeOf(ConsentNoticePurpose purpose, List<ConsentNoticePurposeLink> links) {

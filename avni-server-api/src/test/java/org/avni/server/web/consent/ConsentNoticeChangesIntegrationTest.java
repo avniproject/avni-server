@@ -16,8 +16,10 @@ import org.avni.server.service.builder.TestConsentNoticeService;
 import org.avni.server.service.builder.TestDataSetupService;
 import org.avni.server.service.builder.TestSubjectTypeService;
 import org.avni.server.service.consent.ConsentNoticeTreeService;
+import org.avni.server.service.consent.ConsentPersonalDataItemService;
 import org.avni.server.service.consent.ConsentNoticeVersionService;
 import org.avni.server.web.request.consent.ConsentNoticeTreeContract;
+import org.avni.server.web.request.consent.ConsentPersonalDataItemContract;
 import org.avni.server.web.request.consent.ConsentNoticeTreeContract.PurposeContract;
 import org.junit.Before;
 import org.junit.Test;
@@ -63,6 +65,8 @@ public class ConsentNoticeChangesIntegrationTest extends AbstractControllerInteg
     private ConsentNoticeTreeService treeService;
     @Autowired
     private OrganisationConfigService organisationConfigService;
+    @Autowired
+    private ConsentPersonalDataItemService dataItemService;
     @Autowired
     private GroupRepository groupRepository;
     @Autowired
@@ -176,6 +180,44 @@ public class ConsentNoticeChangesIntegrationTest extends AbstractControllerInteg
     }
 
     @Test
+    public void dataItemEditedAfterPublishingNeedsFreshConsent() throws Exception {
+        String item = dataItemService.create(new ConsentPersonalDataItemContract("ration-card", "Ration card", "ID_NUMBERS", false, null, null)).getUuid();
+        String draft = versionService.cloneToDraft(publishFirstUsing(item)).getUuid();
+        dataItemService.update(item, new ConsentPersonalDataItemContract(item, "Ration card number", "ID_NUMBERS", true, null, null));
+
+        mockMvc.perform(get(ROUTE + "/" + draft + "/changes")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.changes", hasSize(1)))
+                .andExpect(jsonPath("$.changes[0].kind").value("dataItemChanged"))
+                .andExpect(jsonPath("$.changes[0].elementUuid").value(item))
+                .andExpect(jsonPath("$.changes[0].needsFreshConsent").value(true))
+                .andExpect(jsonPath("$.changes[0].text").value("Data item \"Ration card number\" was edited"))
+                .andExpect(jsonPath("$.suggestedReconsent").value(true));
+    }
+
+    @Test
+    public void dataItemTheLiveNoticeDoesNotUseListsNothingNew() throws Exception {
+        String item = dataItemService.create(new ConsentPersonalDataItemContract("ration-card", "Ration card", "ID_NUMBERS", false, null, null)).getUuid();
+        String draft = cloneAndEdit(publishFirst(), contract -> withOrgItem(contract, item));
+        dataItemService.update(item, new ConsentPersonalDataItemContract(item, "Ration card number", "ID_NUMBERS", false, null, null));
+
+        mockMvc.perform(get(ROUTE + "/" + draft + "/changes")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.changes", hasSize(1)))
+                .andExpect(jsonPath("$.changes[0].kind").value("dataItemAdded"));
+    }
+
+    @Test
+    public void dataItemEditedBeforePublishingListsNothing() throws Exception {
+        String item = dataItemService.create(new ConsentPersonalDataItemContract("ration-card", "Ration card", "ID_NUMBERS", false, null, null)).getUuid();
+        dataItemService.update(item, new ConsentPersonalDataItemContract(item, "Ration card number", "ID_NUMBERS", false, null, null));
+        // An edit in the same millisecond as publishing counts as after it, so keep the two apart
+        Thread.sleep(5);
+        String draft = versionService.cloneToDraft(publishFirstUsing(item)).getUuid();
+
+        mockMvc.perform(get(ROUTE + "/" + draft + "/changes")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.changes", hasSize(0)));
+    }
+
+    @Test
     public void unchangedCloneHasNoChanges() throws Exception {
         String draft = versionService.cloneToDraft(publishFirst()).getUuid();
 
@@ -252,6 +294,25 @@ public class ConsentNoticeChangesIntegrationTest extends AbstractControllerInteg
         ConsentNoticeVersion draft = testConsentNoticeService.publishableDraft(subjectType);
         versionService.publish(draft.getUuid(), FIRST, true);
         return draft.getUuid();
+    }
+
+    /**
+     * As {@link #publishFirst()}, with the first purpose also collecting the organisation's data item.
+     */
+    private String publishFirstUsing(String itemUuid) {
+        ConsentNoticeVersion draft = testConsentNoticeService.publishableDraft(subjectType);
+        edit(draft.getUuid(), contract -> withOrgItem(contract, itemUuid));
+        versionService.publish(draft.getUuid(), FIRST, true);
+        return draft.getUuid();
+    }
+
+    private static ConsentNoticeTreeContract withOrgItem(ConsentNoticeTreeContract c, String itemUuid) {
+        return withPurpose(c, purpose -> {
+            List<String> items = new ArrayList<>(purpose.orgDataItemUuids());
+            items.add(itemUuid);
+            return new PurposeContract(purpose.uuid(), purpose.name(), purpose.categoryCode(), purpose.detail(), purpose.dataItemCodes(),
+                    items, purpose.tagCodes(), purpose.links(), purpose.translations());
+        });
     }
 
     private String cloneAndEdit(String liveUuid, UnaryOperator<ConsentNoticeTreeContract> change) {

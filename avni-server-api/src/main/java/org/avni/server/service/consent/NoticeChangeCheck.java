@@ -17,9 +17,9 @@ import java.util.stream.Collectors;
 
 /**
  * What changed between the live notice and a draft, item by item. Purposes and recipients are matched by uuid, so a
- * rename is one change and not a removal plus an addition. Exactly five kinds need people to consent again: a purpose
- * added, a data item added (Avni's or the organisation's), a disclosure tag added, a recipient added, and a longer
- * retention. Everything else is wording only.
+ * rename is one change and not a removal plus an addition. Six kinds need people to consent again: a purpose added, a
+ * data item added (Avni's or the organisation's), an organisation data item edited after the live notice was published,
+ * a disclosure tag added, a recipient added, and a longer retention. Everything else is wording only.
  *
  * The label function maps keys such as "dataItems.FULL_NAME", "orgDataItems.&lt;uuid&gt;", "tags.RESEARCH" to English;
  * a null answer shows the code itself.
@@ -50,6 +50,27 @@ public final class NoticeChangeCheck {
             changes.add(new NoticeChange("wordingSetChanged", null, false, "The notice now uses a newer set of Avni's wording"));
         }
         return changes;
+    }
+
+    /**
+     * The organisation's data items are edited in place, so both versions read an item's current name, group and
+     * translations, and comparing them shows nothing. Each item the draft and the live notice both use, and that was
+     * saved after the live notice was published, is listed as changed and asks people again: the snapshot can't tell
+     * what the edit was.
+     *
+     * @param editedSinceLive the uuids of the organisation data items saved after the live notice was published
+     */
+    public static List<NoticeChange> dataItemsEditedSince(NoticeSnapshot live, NoticeSnapshot draft, Set<String> editedSinceLive,
+                                                          Function<String, String> label) {
+        Set<String> shared = new TreeSet<>(orgDataItems(draft));
+        shared.retainAll(orgDataItems(live));
+        shared.retainAll(editedSinceLive);
+        return shared.stream().map(uuid -> new NoticeChange("dataItemChanged", uuid, true,
+                String.format("Data item \"%s\" was edited", shown(label, "orgDataItems.", uuid)))).toList();
+    }
+
+    private static Set<String> orgDataItems(NoticeSnapshot notice) {
+        return notice.purposes().stream().flatMap(purpose -> purpose.orgDataItemUuids().stream()).collect(Collectors.toSet());
     }
 
     private static void comparePurposes(NoticeSnapshot live, NoticeSnapshot draft, Function<String, String> label, List<NoticeChange> changes) {
