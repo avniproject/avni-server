@@ -21,6 +21,7 @@ import org.avni.server.web.request.OrganisationConfigRequest;
 import org.junit.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -152,22 +153,29 @@ public class BundleOrganisationConfigImportTest extends AbstractControllerIntegr
         assertEquals(true, settingsOf(organisation).get(SHARING));
     }
 
-    // An organisation with no Eka settings: neither POST nor PUT turns a switch on, and the rest of the request applies.
+    // An organisation with no Eka settings: POST and PUT are both refused whole, so nothing else in the request is saved.
     @Test
     public void theSettingsScreenCannotSwitchThemOnWithoutEkaSettings() {
         TestDataSetupService.TestOrganisationData organisation = organisationWith("settingsabdmnoeka", new JsonObject());
         setUser(organisation.getUser());
         grant(organisation, PrivilegeType.EditOrganisationConfiguration);
 
-        organisationConfigController.save(request(new JsonObject().with(ABHA, true).with("enableComments", true)));
+        assertEquals(HttpStatus.BAD_REQUEST, organisationConfigController.save(
+                request(new JsonObject().with(ABHA, true).with("enableComments", true))).getStatusCode());
         organisationConfigRepository.flush();
         assertNotEquals(true, settingsOf(organisation).get(ABHA));
-        assertEquals(true, settingsOf(organisation).get("enableComments"));
+        assertNotEquals(true, settingsOf(organisation).get("enableComments"));
 
-        organisationConfigController.update(request(new JsonObject().with(ABHA, true).with(SHARING, true)));
+        assertEquals(HttpStatus.BAD_REQUEST, organisationConfigController.update(
+                request(new JsonObject().with(ABHA, true).with(SHARING, true))).getStatusCode());
         organisationConfigRepository.flush();
         assertNotEquals(true, settingsOf(organisation).get(ABHA));
         assertNotEquals(true, settingsOf(organisation).get(SHARING));
+
+        assertEquals(HttpStatus.OK, organisationConfigController.update(
+                request(new JsonObject().with(ABHA, false).with("enableComments", true))).getStatusCode());
+        organisationConfigRepository.flush();
+        assertEquals(true, settingsOf(organisation).get("enableComments"));
     }
 
     private TestDataSetupService.TestOrganisationData organisationWith(String name, JsonObject settings) {
