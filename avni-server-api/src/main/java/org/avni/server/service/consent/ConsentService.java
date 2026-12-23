@@ -136,7 +136,7 @@ public class ConsentService {
     private static String source(String recordUuid, String source) {
         if (source == null) return "app";
         if (SOURCES.contains(source)) return source;
-        logger.warn("Consent record {} came with unknown source {}; stored as app", recordUuid, source);
+        logger.warn("Consent record {} came with an unknown source; stored as app", recordUuid);
         return "app";
     }
 

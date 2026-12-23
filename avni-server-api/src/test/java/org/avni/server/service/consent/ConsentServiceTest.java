@@ -215,7 +215,8 @@ public class ConsentServiceTest extends ConsentIntegrationTestBase {
 
         assertEquals("app", row("consent", "c-1").get("source"));
         assertEquals("app", row("consent_withdrawal", "w-1").get("source"));
-        assertWarned("c-1", "fax");
+        assertWarned("c-1", "unknown source");
+        assertTrue(log.list.stream().noneMatch(event -> event.getFormattedMessage().contains("fax")));
     }
 
     @Test
