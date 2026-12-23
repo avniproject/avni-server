@@ -263,6 +263,19 @@ public class ConsentServiceTest extends ConsentIntegrationTestBase {
         assertEquals(0, count("consent") + count("consent_withdrawal"));
     }
 
+    @Test
+    public void uploadForPersonOutsideTheCatchmentIsStoredWithWarning() {
+        Individual movedAway = personIn(subjectType, catchment.getAddressLevel2());
+
+        assertEquals(200, postAs(fieldWorker, "/consents", consentBody("c-1", movedAway, noticeUuid)).getStatusCode().value());
+        assertEquals(200, postAs(fieldWorker, "/consentWithdrawals", withdrawalBody("w-1", movedAway, "c-1", noticeUuid)).getStatusCode().value());
+
+        assertEquals(1, count("consent"));
+        assertEquals(1, count("consent_withdrawal"));
+        assertWarned("c-1", movedAway.getUuid(), fieldWorker.getUuid(), "outside");
+        assertWarned("w-1", movedAway.getUuid(), fieldWorker.getUuid(), "outside");
+    }
+
     private void assertRefused(ResponseEntity<String> response, String message) throws Exception {
         assertEquals(response.getBody(), 400, response.getStatusCode().value());
         assertEquals(Map.of("message", message), readMap(response.getBody()));

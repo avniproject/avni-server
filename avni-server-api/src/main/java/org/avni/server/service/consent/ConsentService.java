@@ -6,11 +6,13 @@ import org.avni.server.dao.consent.ConsentRepository;
 import org.avni.server.dao.consent.ConsentWithdrawalRepository;
 import org.avni.server.dao.consent.PublishedConsentNoticeRepository;
 import org.avni.server.domain.Individual;
+import org.avni.server.domain.User;
 import org.avni.server.domain.consent.Consent;
 import org.avni.server.domain.consent.ConsentRecord;
 import org.avni.server.domain.consent.ConsentWithdrawal;
 import org.avni.server.domain.consent.PublishedConsentNotice;
 import org.avni.server.framework.security.UserContextHolder;
+import org.avni.server.service.CatchmentService;
 import org.avni.server.service.ObservationService;
 import org.avni.server.web.request.consent.ConsentRequest;
 import org.avni.server.web.request.consent.ConsentWithdrawalRequest;
@@ -41,16 +43,18 @@ public class ConsentService {
     private final PublishedConsentNoticeRepository publishedConsentNoticeRepository;
     private final IndividualRepository individualRepository;
     private final ObservationService observationService;
+    private final CatchmentService catchmentService;
 
     @Autowired
     public ConsentService(ConsentRepository consentRepository, ConsentWithdrawalRepository consentWithdrawalRepository,
                           PublishedConsentNoticeRepository publishedConsentNoticeRepository, IndividualRepository individualRepository,
-                          ObservationService observationService) {
+                          ObservationService observationService, CatchmentService catchmentService) {
         this.consentRepository = consentRepository;
         this.consentWithdrawalRepository = consentWithdrawalRepository;
         this.publishedConsentNoticeRepository = publishedConsentNoticeRepository;
         this.individualRepository = individualRepository;
         this.observationService = observationService;
+        this.catchmentService = catchmentService;
     }
 
     @Transactional
@@ -119,6 +123,7 @@ public class ConsentService {
     }
 
     private void fill(ConsentRecord record, Individual individual, org.joda.time.DateTime savedDateTime, String source) {
+        warnIfOutsideCatchment(record.getUuid(), individual);
         record.setIndividual(individual);
         record.setSavedDateTime(savedDateTime);
         record.setSource(source(record.getUuid(), source));
@@ -155,6 +160,18 @@ public class ConsentService {
         PublishedConsentNotice notice = publishedConsentNoticeRepository.findByUuidAndOrganisationId(uuid, organisationId());
         if (notice == null) throw new ConsentUploadRefused(String.format("Notice %s is not on the server.", uuid));
         return notice;
+    }
+
+    // A phone can hold someone who has since moved out of its catchment; the record is kept.
+    private void warnIfOutsideCatchment(String recordUuid, Individual individual) {
+        if (!individual.getSubjectType().isShouldSyncByLocation()) return;
+        User user = UserContextHolder.getUser();
+        if (user == null) return;
+        boolean inside = user.getCatchment() != null && individual.getAddressLevel() != null
+                && catchmentService.hasLocation(individual.getAddressLevel(), user.getCatchment());
+        if (!inside)
+            logger.warn("Consent record {} of person {} is from user {}, whose catchment the person is outside; stored as sent",
+                    recordUuid, individual.getUuid(), user.getUuid());
     }
 
     private static void warnIfNoticeOfAnotherSubjectType(String recordUuid, PublishedConsentNotice notice, Individual individual) {

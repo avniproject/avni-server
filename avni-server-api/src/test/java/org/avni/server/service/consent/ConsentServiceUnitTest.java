@@ -10,6 +10,7 @@ import org.avni.server.domain.Organisation;
 import org.avni.server.domain.SubjectType;
 import org.avni.server.domain.UserContext;
 import org.avni.server.framework.security.UserContextHolder;
+import org.avni.server.service.CatchmentService;
 import org.avni.server.service.ObservationService;
 import org.avni.server.web.request.consent.ConsentRequest;
 import org.avni.server.web.request.consent.ConsentWithdrawalRequest;
@@ -31,6 +32,7 @@ public class ConsentServiceUnitTest {
     private final PublishedConsentNoticeRepository noticeRepository = mock(PublishedConsentNoticeRepository.class);
     private final IndividualRepository individualRepository = mock(IndividualRepository.class);
     private final ObservationService observationService = mock(ObservationService.class);
+    private final CatchmentService catchmentService = mock(CatchmentService.class);
 
     @Before
     public void callerOfOrganisationOne() {
@@ -73,6 +75,6 @@ public class ConsentServiceUnitTest {
     }
 
     private ConsentService service() {
-        return new ConsentService(consentRepository, withdrawalRepository, noticeRepository, individualRepository, observationService);
+        return new ConsentService(consentRepository, withdrawalRepository, noticeRepository, individualRepository, observationService, catchmentService);
     }
 }
