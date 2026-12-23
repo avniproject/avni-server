@@ -137,6 +137,22 @@ public class ConsentNoticeChangeCheckTest {
     }
 
     @Test
+    public void newTriggerWithALongerPeriodAlsoNeedsFreshConsent() {
+        NoticeSnapshot live = with(base(), "MONTHS", 12, "AFTER_EXIT");
+        List<NoticeChange> changes = compare(live, with(base(), "YEARS", 10, "AFTER_REGISTRATION"));
+        assertEquals(changes.toString(), List.of("retentionTriggerChanged", "retentionLonger"), changes.stream().map(NoticeChange::kind).toList());
+        assertTrue(changes.get(1).needsFreshConsent());
+    }
+
+    @Test
+    public void newTriggerWithAShorterPeriodIsWordingOnly() {
+        NoticeSnapshot live = with(base(), "YEARS", 10, "AFTER_EXIT");
+        List<NoticeChange> changes = compare(live, with(base(), "MONTHS", 12, "AFTER_REGISTRATION"));
+        assertEquals(changes.toString(), List.of("retentionTriggerChanged", "retentionShorter"), changes.stream().map(NoticeChange::kind).toList());
+        assertTrue(changes.stream().noneMatch(NoticeChange::needsFreshConsent));
+    }
+
+    @Test
     public void removalsAreWordingOnly() {
         PurposeSnapshot rich = withItems(purpose("p1", "Care"), Set.of("FULL_NAME", "FACE_PHOTO"), Set.of("o1"), Set.of("RESEARCH"));
         NoticeSnapshot live = notice(List.of(rich, purpose("p2", "Research")), List.of(recipient("r1"), recipient("r2")));

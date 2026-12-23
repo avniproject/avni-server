@@ -121,14 +121,14 @@ public final class NoticeChangeCheck {
     }
 
     /**
-     * Retention is compared in months, and only under the same trigger. A count of null means no limit is set, which
-     * is the longest. When the units can't be compared, the change is treated as longer: doubt resolves toward asking
-     * people again.
+     * Retention is compared in months. A changed trigger is listed on its own, and the period is still compared, so a
+     * new trigger with a longer period also asks people again. A count of null means no limit is set, which is the
+     * longest. When the units can't be compared, the change is treated as longer: doubt resolves toward asking people
+     * again.
      */
     private static void compareRetention(NoticeSnapshot live, NoticeSnapshot draft, List<NoticeChange> changes) {
         if (!Objects.equals(live.retentionTrigger(), draft.retentionTrigger())) {
             changes.add(new NoticeChange("retentionTriggerChanged", null, false, "What starts the retention period has changed"));
-            return;
         }
         Long was = months(live.retentionCount(), live.retentionUnit());
         Long now = months(draft.retentionCount(), draft.retentionUnit());
