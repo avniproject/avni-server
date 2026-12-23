@@ -1,5 +1,6 @@
 package org.avni.server.service.consent;
 
+import org.avni.server.application.Subject;
 import org.avni.server.dao.IndividualRepository;
 import org.avni.server.dao.consent.ConsentRepository;
 import org.avni.server.dao.consent.ConsentWithdrawalRepository;
@@ -26,8 +27,9 @@ import java.util.Set;
  * Stores the consents and withdrawals phones send (avniproject/avni-server#1146). A record is kept once, as first
  * written: a repeat upload answers with the stored record and changes nothing. No privilege is checked, as for a
  * person's own upload, and no rule the Data Entry App enforces is applied: a record a phone was allowed to make must
- * never stop its sync. The only refusals are a record without its save time, and one naming a person, notice or
- * consent the server doesn't have, which a phone can't hold.
+ * never stop its sync. The only refusals are what a phone can't send: a record without its save time, one naming a
+ * person, notice or consent the server doesn't have, a withdrawal naming another person's consent, and a record for a
+ * subject that isn't a person.
  */
 @Service
 public class ConsentService {
@@ -141,6 +143,9 @@ public class ConsentService {
     private Individual person(String uuid) {
         Individual individual = uuid == null ? null : individualRepository.findByUuid(uuid);
         if (individual == null) throw new ConsentUploadRefused(String.format("Person %s is not on the server.", uuid));
+        Subject kind = individual.getSubjectType().getType();
+        if (kind != Subject.Person && kind != Subject.Individual)
+            throw new ConsentUploadRefused(String.format("%s is not a person, so consent can't be recorded for it.", uuid));
         return individual;
     }
 

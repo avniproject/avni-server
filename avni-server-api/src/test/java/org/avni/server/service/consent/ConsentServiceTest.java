@@ -251,6 +251,17 @@ public class ConsentServiceTest extends ConsentIntegrationTestBase {
         assertEquals(0, count("consent_withdrawal"));
     }
 
+    @Test
+    public void uploadForSomeoneWhoIsNotAPersonIsRefused() throws Exception {
+        SubjectType households = subjectTypeWithNotice(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity().setType(org.avni.server.application.Subject.Household));
+        Individual household = personIn(households, catchment.getAddressLevel1());
+        String message = String.format("%s is not a person, so consent can't be recorded for it.", household.getUuid());
+
+        assertRefused(postAs(fieldWorker, "/consents", consentBody("c-1", household, noticeUuid)), message);
+        assertRefused(postAs(fieldWorker, "/consentWithdrawals", withdrawalBody("w-1", household, null, null)), message);
+        assertEquals(0, count("consent") + count("consent_withdrawal"));
+    }
+
     private void assertRefused(ResponseEntity<String> response, String message) throws Exception {
         assertEquals(response.getBody(), 400, response.getStatusCode().value());
         assertEquals(Map.of("message", message), readMap(response.getBody()));
