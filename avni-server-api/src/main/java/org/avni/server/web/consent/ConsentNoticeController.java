@@ -8,6 +8,7 @@ import org.avni.server.service.consent.ConsentNoticeDomainSample;
 import org.avni.server.service.consent.ConsentNoticeTree;
 import org.avni.server.service.consent.ConsentNoticeTreeService;
 import org.avni.server.service.consent.ConsentNoticeVersionService;
+import org.avni.server.service.consent.NoticeChangeListService;
 import org.avni.server.service.consent.NoticeSaveRefused;
 import org.avni.server.service.consent.NoticeSaveResult;
 import org.avni.server.web.request.consent.ConsentNoticeTreeContract;
@@ -35,11 +36,14 @@ public class ConsentNoticeController {
     private final ConsentNoticeVersionService versionService;
     private final ConsentNoticeTreeService treeService;
     private final ConsentNoticeDomainSample domainSample;
+    private final NoticeChangeListService changeListService;
 
-    public ConsentNoticeController(ConsentNoticeVersionService versionService, ConsentNoticeTreeService treeService, ConsentNoticeDomainSample domainSample) {
+    public ConsentNoticeController(ConsentNoticeVersionService versionService, ConsentNoticeTreeService treeService, ConsentNoticeDomainSample domainSample,
+                                   NoticeChangeListService changeListService) {
         this.versionService = versionService;
         this.treeService = treeService;
         this.domainSample = domainSample;
+        this.changeListService = changeListService;
     }
 
     @GetMapping
@@ -80,6 +84,18 @@ public class ConsentNoticeController {
     public Map<String, Object> save(@PathVariable String uuid, @RequestBody ConsentNoticeTreeContract contract) {
         ConsentNoticeTreeService.SavedTree saved = treeService.save(uuid, contract);
         return withTree(saved.tree().version(), null, saved.tree(), saved.warnings());
+    }
+
+    /**
+     * What changed in a draft since the live notice, item by item, with the suggested label and consent-again choice,
+     * for the publish dialog (avniproject/avni-server#1155). With no live notice: no changes, {@code <year>.1.0}, and
+     * ask people again. A published version is refused.
+     */
+    @GetMapping("/{uuid}/changes")
+    @Transactional(readOnly = true)
+    @PreAuthorize(value = "hasAnyAuthority('user')")
+    public NoticeChangeListService.ChangeList changes(@PathVariable String uuid) {
+        return changeListService.changes(uuid);
     }
 
     @PostMapping("/{uuid}/clone")
