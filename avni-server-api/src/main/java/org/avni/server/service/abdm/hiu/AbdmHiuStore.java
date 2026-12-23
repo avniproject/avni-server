@@ -61,8 +61,13 @@ public class AbdmHiuStore {
                          Boolean checksumMatched, JsonNode bundle, String consentId) {
     }
 
-    // The patient an ABHA address belongs to in this organisation, for the HIU list (M1 abha_link).
-    public record Patient(String name, String abhaNumber, long subjectTypeId) {
+    // A patient of this organisation an ABHA address belongs to (holdsIt), or once did (M1 abha_link and abha_event).
+    public record Patient(String name, String abhaNumber, long subjectTypeId, boolean holdsIt) {
+        // One patient of another subject type is enough: nothing tells which of them the records are about, and anyone can
+        // type the address on a patient they may view.
+        static boolean anyOutside(Collection<Long> viewableSubjectTypeIds, List<Patient> patients) {
+            return patients.stream().anyMatch(p -> !viewableSubjectTypeIds.contains(p.subjectTypeId()));
+        }
     }
 
     // One status a consent request (consentId null) or an artefact took, and when (V1_414 abdm_consent_status).
@@ -361,21 +366,39 @@ public class AbdmHiuStore {
         return AbdmJson.read(encrypted != null ? recordCipher.decrypt(encrypted) : rs.getString("fhir_bundle"));
     }
 
-    // By ABHA address as given (any case, suffix or not): the live patient holding it and their ABHA number.
-    public java.util.Map<String, Patient> patientsByAbhaAddress(Collection<String> abhaAddresses) {
-        java.util.Map<String, String> byName = new java.util.LinkedHashMap<>();
-        if (abhaAddresses != null) for (String a : abhaAddresses) if (a != null) byName.put(a.toLowerCase(Locale.ROOT).split("@")[0], a);
-        java.util.Map<String, Patient> out = new java.util.LinkedHashMap<>();
-        if (byName.isEmpty()) return out;
-        jdbc.query("select split_part(lower(l.abha_address), '@', 1) as name_part, concat_ws(' ', i.first_name, i.middle_name, i.last_name) as name, " +
-                        "l.abha_number, i.subject_type_id from abha_link l join individual i on i.id = l.individual_id where l.organisation_id = :org " +
-                        "and l.is_voided = false and i.is_voided = false and split_part(lower(l.abha_address), '@', 1) in (:names) order by i.id",
-                params().addValue("names", byName.keySet()),
+    // By ABHA address as given (any case, suffix or not): the patients here who hold it or ever did, those holding it now
+    // first. The address is an answer on a form, so two patients can hold one, and it can be changed or its patient deleted
+    // while records received under it are still kept: AbhaLink has the present answer, the ABHA events what was found before.
+    // A number's default address, its 14 digits, is matched to the number.
+    public java.util.Map<String, List<Patient>> patientsByAbhaAddress(Collection<String> abhaAddresses) {
+        java.util.Map<String, List<Patient>> out = new java.util.LinkedHashMap<>();
+        if (abhaAddresses != null) for (String a : abhaAddresses) if (a != null) out.put(a, new ArrayList<>());
+        if (out.isEmpty()) return out;
+        java.util.Map<String, List<Patient>> byName = new java.util.HashMap<>();
+        jdbc.query("select h.name_part, concat_ws(' ', i.first_name, i.middle_name, i.last_name) as name, h.abha_number, i.subject_type_id, " +
+                        "(h.live and not i.is_voided) as holds_it from (" +
+                        "select split_part(lower(abha_address), '@', 1) as name_part, individual_id, abha_number, not is_voided as live " +
+                        "from abha_link where organisation_id = :org and split_part(lower(abha_address), '@', 1) in (:names) " +
+                        "union all select abha_number, individual_id, abha_number, not is_voided " +
+                        "from abha_link where organisation_id = :org and abha_number in (:names) " +
+                        "union all select split_part(lower(e.abha_address), '@', 1), s.id, e.abha_number, false " +
+                        "from abha_event e join individual s on s.uuid = e.subject_uuid and s.organisation_id = e.organisation_id " +
+                        "where e.organisation_id = :org and split_part(lower(e.abha_address), '@', 1) in (:names) " +
+                        "union all select e.abha_number, s.id, e.abha_number, false " +
+                        "from abha_event e join individual s on s.uuid = e.subject_uuid and s.organisation_id = e.organisation_id " +
+                        "where e.organisation_id = :org and e.abha_number in (:names)" +
+                        ") h join individual i on i.id = h.individual_id order by holds_it desc, i.id",
+                params().addValue("names", out.keySet().stream().map(AbdmHiuStore::namePart).collect(java.util.stream.Collectors.toSet())),
                 rs -> {
-                    String given = byName.get(rs.getString("name_part"));
-                    if (given != null) out.putIfAbsent(given, new Patient(rs.getString("name"), rs.getString("abha_number"), rs.getLong("subject_type_id")));
+                    byName.computeIfAbsent(rs.getString("name_part"), k -> new ArrayList<>()).add(new Patient(rs.getString("name"),
+                            rs.getString("abha_number"), rs.getLong("subject_type_id"), rs.getBoolean("holds_it")));
                 });
+        out.replaceAll((address, none) -> byName.getOrDefault(namePart(address), none));
         return out;
+    }
+
+    private static String namePart(String abhaAddress) {
+        return abhaAddress.trim().toLowerCase(Locale.ROOT).split("@", 2)[0];
     }
 
     // Each status the requests took, oldest first.

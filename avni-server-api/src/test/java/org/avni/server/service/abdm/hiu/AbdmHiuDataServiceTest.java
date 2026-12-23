@@ -107,7 +107,7 @@ public class AbdmHiuDataServiceTest {
         when(store.records("cr-1")).thenReturn(List.of(record("artefact-1")));
         when(store.findArtefacts(List.of("cr-1"))).thenReturn(List.of(new AbdmHiuStore.Artefact("cr-1", "artefact-1", "GRANTED", "RECEIVED", 1)));
         when(store.patientsByAbhaAddress(List.of("ramesh.gond@sbx"))).thenReturn(Map.of("ramesh.gond@sbx",
-                new AbdmHiuStore.Patient("Ramesh Gond", "91123456789012", 12L)));
+                List.of(new AbdmHiuStore.Patient("Ramesh Gond", "91123456789012", 12L, true))));
 
         AbdmRequestException e = assertThrows(AbdmRequestException.class, () -> service.records("uuid-3", VIEWABLE));
 

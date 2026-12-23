@@ -15,12 +15,14 @@ import org.avni.server.service.abdm.AbdmSubjectAccess;
 import org.avni.server.service.abdm.eka.EkaHipService;
 import org.avni.server.service.abdm.eka.EkaHiuService;
 import org.avni.server.service.abdm.hip.AbdmHipLinkingService;
+import org.avni.server.service.abdm.hip.AbdmRequestException;
 import org.avni.server.service.abdm.hiu.AbdmHiuConsentService;
 import org.avni.server.service.abdm.hiu.AbdmHiuDataService;
 import org.avni.server.service.accessControl.AccessControlService;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
@@ -204,6 +206,18 @@ public class AbdmGateTest {
         assertRefused(post("/web/abdm/hip/subjects/s-1/link"));
 
         verifyNoInteractions(linking, ekaHip);
+    }
+
+    // Nor are they asked for records: nothing is kept and Eka is not called.
+    @Test
+    public void aPatientTheUserMayNotViewIsNotAskedForRecords() throws Exception {
+        settings(true, true, full());
+        doThrow(new AbdmRequestException(HttpStatus.FORBIDDEN, "You do not have access to this patient")).when(data).requireViewable("a.patient", VIEWABLE);
+
+        mvc.perform(post("/web/abdm/hiu/consent-requests").contentType(MediaType.APPLICATION_JSON).content(CONSENT))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(ekaHiu);
     }
 
     // Standalone MockMvc has no advice for the platform's access exception, so it surfaces as the request's failure.

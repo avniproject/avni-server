@@ -48,12 +48,14 @@ public class AbdmHiuController {
     }
 
     // {abhaAddress, from:"YYYY-MM-DD", to:"YYYY-MM-DD", expiry:"YYYY-MM-DD", hiTypes:[...], purposeCode, requesterName,
-    // requesterRegistrationNumber} -> {uuid, status}. The requester, a doctor, is named on every request; 400 without.
+    // requesterRegistrationNumber} -> {uuid, status}. The requester, a doctor, is named on every request; 400 without. 403
+    // for a patient the user may not view, before anything is kept or sent: the user could not open what came back.
     @PostMapping("/web/abdm/hiu/consent-requests")
     @PreAuthorize("hasAnyAuthority('user')")
     public Map<String, Object> requestConsent(@RequestBody JsonNode body) {
         accessControlService.checkPrivilege(PrivilegeType.ViewAbdmRecords);
         access.requireHiuOn();
+        dataService.requireViewable(AbdmJson.text(body, "abhaAddress"), subjectAccess.viewableSubjectTypeIds());
         return ekaHiuService.requestConsent(AbdmJson.text(body, "abhaAddress"), date(body, "from"), date(body, "to"),
                 AbdmFlows.texts(AbdmJson.at(body, "hiTypes"), null), AbdmJson.text(body, "purposeCode"),
                 AbdmJson.text(body, "requesterName"), AbdmJson.text(body, "requesterRegistrationNumber"), date(body, "expiry"));

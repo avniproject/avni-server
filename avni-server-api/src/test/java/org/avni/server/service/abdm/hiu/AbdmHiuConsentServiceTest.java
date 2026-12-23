@@ -49,7 +49,7 @@ public class AbdmHiuConsentServiceTest {
         when(store.listConsentRequests()).thenReturn(List.of(granted));
         when(store.findArtefacts(List.of("cr-1"))).thenReturn(List.of());
         when(store.patientsByAbhaAddress(List.of("ramesh.gond@sbx"))).thenReturn(Map.of("ramesh.gond@sbx",
-                new AbdmHiuStore.Patient("Ramesh Gond", "91123456789012", 11L)));
+                List.of(new AbdmHiuStore.Patient("Ramesh Gond", "91123456789012", 11L, true))));
         when(store.statusHistory(List.of("cr-1"))).thenReturn(List.of(
                 new AbdmHiuStore.StatusChange("cr-1", null, "REQUESTED", Instant.parse("2026-10-25T10:00:00Z")),
                 new AbdmHiuStore.StatusChange("cr-1", null, "GRANTED", Instant.parse("2026-10-25T10:05:00Z"))));
@@ -73,12 +73,13 @@ public class AbdmHiuConsentServiceTest {
     public void aPatientTheUserMayNotViewIsHidden_andOneNotHereIsNot() {
         when(store.listConsentRequests()).thenReturn(List.of(request(3, "cr-1", "GRANTED")));
         when(store.patientsByAbhaAddress(List.of("ramesh.gond@sbx"))).thenReturn(Map.of("ramesh.gond@sbx",
-                new AbdmHiuStore.Patient("Ramesh Gond", "91123456789012", 12L)));
+                List.of(new AbdmHiuStore.Patient("Ramesh Gond", "91123456789012", 12L, true))));
 
         Map<String, Object> hidden = service.list(VIEWABLE).get(0);
 
         assertNull(hidden.get("patientName"));
         assertNull(hidden.get("abhaNumber"));
+        assertNull(hidden.get("abhaAddress"));
         assertEquals(true, hidden.get("patientHidden"));
         assertEquals("GRANTED", hidden.get("status"));
         assertEquals(false, service.list(Set.of(11L, 12L)).get(0).get("patientHidden"));
@@ -87,6 +88,7 @@ public class AbdmHiuConsentServiceTest {
         Map<String, Object> notHere = service.list(VIEWABLE).get(0);
 
         assertNull(notHere.get("patientName"));
+        assertEquals("ramesh.gond@sbx", notHere.get("abhaAddress"));
         assertEquals(false, notHere.get("patientHidden"));
     }
 

@@ -44,6 +44,14 @@ public class AbdmHiuDataService {
         }
     }
 
+    // 403 when the ABHA address belongs, or once did, to a patient here of a subject type not given.
+    public void requireViewable(String abhaAddress, Collection<Long> viewableSubjectTypeIds) {
+        if (abhaAddress == null) return;
+        if (AbdmHiuStore.Patient.anyOutside(viewableSubjectTypeIds, store.patientsByAbhaAddress(List.of(abhaAddress)).getOrDefault(abhaAddress, List.of()))) {
+            throw new AbdmRequestException(HttpStatus.FORBIDDEN, "You do not have access to this patient");
+        }
+    }
+
     // [{careContextReference, hipId, transactionId, receivedAt, checksumMatched, bundle}]. Nothing once the consent is
     // withdrawn, refused or expired, or past its erase date, and only records under an artefact still granted, whether or
     // not the hourly erase has run yet (HIU_FLOW_202, HIU_FLOW_301). Each call is logged first (AbdmRecordReads). Records of
@@ -51,11 +59,7 @@ public class AbdmHiuDataService {
     public List<Map<String, Object>> records(String consentRequestUuid, Collection<Long> viewableSubjectTypeIds) {
         AbdmHiuStore.Consent request = store.findConsentRequestByUuid(consentRequestUuid)
                 .orElseThrow(() -> AbdmRequestException.notFound("Consent request not found"));
-        AbdmHiuStore.Patient patient = request.abhaAddress() == null ? null
-                : store.patientsByAbhaAddress(List.of(request.abhaAddress())).get(request.abhaAddress());
-        if (patient != null && !viewableSubjectTypeIds.contains(patient.subjectTypeId())) {
-            throw new AbdmRequestException(HttpStatus.FORBIDDEN, "You do not have access to this patient");
-        }
+        requireViewable(request.abhaAddress(), viewableSubjectTypeIds);
         reads.log(consentRequestUuid);
         List<Map<String, Object>> out = new ArrayList<>();
         if (ENDED.contains(request.status())) return out;
