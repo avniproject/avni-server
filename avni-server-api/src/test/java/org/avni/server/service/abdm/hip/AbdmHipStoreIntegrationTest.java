@@ -807,6 +807,31 @@ public class AbdmHipStoreIntegrationTest extends AbstractControllerIntegrationTe
         return namedJdbc.getJdbcOperations().queryForObject("select " + column + " from abdm_care_context where reference = ?", Object.class, reference);
     }
 
+    // The ABDM page lists only patients of the subject types its user may view, narrowed before the list's limit of 500.
+    @Test
+    public void thePatientListHoldsOnlyTheSubjectTypesGiven() {
+        JdbcOperations jdbc = namedJdbc.getJdbcOperations();
+        jdbc.update("insert into subject_type (id, uuid, name, organisation_id, created_by_id, last_modified_by_id, created_date_time, last_modified_date_time) " +
+                "values (90002, '2f7f3a52-0f0e-4c7a-8f3e-6a1c5d9b7e20', 'Staff member', 2, 1, 1, now(), now())");
+        Long individualType = jdbc.queryForObject("select id from subject_type where name = 'Individual'", Long.class);
+        insertSubject(STORED_AS_PHONE_NUMBER, "{}");
+        jdbc.update("update individual set subject_type_id = 90002, first_name = 'Aaa' where uuid = ?", STORED_AS_PHONE_NUMBER);
+        for (String uuid : List.of(KNOWN, STORED_AS_PHONE_NUMBER)) {
+            jdbc.update("insert into abha_link (uuid, organisation_id, individual_id, abha_number, abha_address, created_by_id, last_modified_by_id, " +
+                            "created_date_time, last_modified_date_time) values (?, 2, (select id from individual where uuid = ?), ?, ?, 1, 1, now(), now())",
+                    UUID.randomUUID().toString(), uuid, uuid.equals(KNOWN) ? "91000000000043" : "91000000000044", uuid.substring(0, 8) + "@sbx");
+        }
+
+        assertEquals(List.of(KNOWN), listed(List.of(individualType)));
+        assertEquals(List.of(STORED_AS_PHONE_NUMBER), listed(List.of(90002L)));
+        assertEquals(List.of(STORED_AS_PHONE_NUMBER, KNOWN), listed(List.of(individualType, 90002L)));
+        assertEquals(List.of(), listed(List.of()));
+    }
+
+    private List<String> listed(List<Long> subjectTypeIds) {
+        return store.patientsWithAbha("hip-1", subjectTypeIds).stream().map(AbdmHipStore.PatientRow::subjectUuid).toList();
+    }
+
     private void insertSubjectBornOn(String uuid, String dateOfBirth) {
         insertSubject(uuid, "{\"" + CONTACT_NUMBER_CONCEPT + "\": \"9282738493\"}");
         namedJdbc.getJdbcOperations().update("update individual set date_of_birth = ?::date where uuid = ?", dateOfBirth, uuid);

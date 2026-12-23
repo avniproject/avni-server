@@ -30,6 +30,7 @@ public class AbdmHipLinkingServiceTest {
     private static final DateTimeZone IST = DateTimeZone.forID("Asia/Kolkata");
     private static final long INDIVIDUAL_ID = 7L;
     private static final String DIGITS = "12345678568912";
+    private static final java.util.Set<Long> SUBJECT_TYPES = java.util.Set.of(11L);
 
     private final AbdmHipStore store = mock(AbdmHipStore.class);
     private final IndividualRepository individualRepository = mock(IndividualRepository.class);
@@ -115,9 +116,9 @@ public class AbdmHipLinkingServiceTest {
 
     @Test
     public void patientsShowAMaskedNumberAndTheAddressWithItsSuffix() {
-        when(store.patientsWithAbha(HIP_ID)).thenReturn(List.of(new AbdmHipStore.PatientRow("subject-1", "Asha Devi", DIGITS, "asha.devi", 3, 1)));
+        when(store.patientsWithAbha(HIP_ID, SUBJECT_TYPES)).thenReturn(List.of(new AbdmHipStore.PatientRow("subject-1", "Asha Devi", DIGITS, "asha.devi", 3, 1)));
 
-        Map<String, Object> p = service.patientsWithAbha().get(0);
+        Map<String, Object> p = service.patientsWithAbha(SUBJECT_TYPES).get(0);
 
         assertEquals("subject-1", p.get("subjectUUID"));
         assertEquals("xx-xxxx-xxxx-8912", p.get("abhaNumberMasked"));
@@ -144,12 +145,12 @@ public class AbdmHipLinkingServiceTest {
     public void thePatientListCountsVisitsLinkedUnderEveryHipIdOfTheOrganisation() {
         service = new AbdmHipLinkingService(AbdmTestSupport.settings(twoHips()), store, AbdmTestSupport.orgContext(), individualRepository,
                 abhaLinkRepository);
-        when(store.patientsWithAbha("hip-1")).thenReturn(List.of(new AbdmHipStore.PatientRow("subject-1", "Asha Devi", DIGITS, "asha.devi", 3, 1),
+        when(store.patientsWithAbha("hip-1", SUBJECT_TYPES)).thenReturn(List.of(new AbdmHipStore.PatientRow("subject-1", "Asha Devi", DIGITS, "asha.devi", 3, 1),
                 new AbdmHipStore.PatientRow("subject-2", "Ravi Kumar", DIGITS, "ravi.kumar", 1, 0)));
-        when(store.patientsWithAbha("hip-2")).thenReturn(List.of(new AbdmHipStore.PatientRow("subject-1", "Asha Devi", DIGITS, "asha.devi", 3, 2),
+        when(store.patientsWithAbha("hip-2", SUBJECT_TYPES)).thenReturn(List.of(new AbdmHipStore.PatientRow("subject-1", "Asha Devi", DIGITS, "asha.devi", 3, 2),
                 new AbdmHipStore.PatientRow("subject-2", "Ravi Kumar", DIGITS, "ravi.kumar", 1, 0)));
 
-        List<Map<String, Object>> patients = service.patientsWithAbha();
+        List<Map<String, Object>> patients = service.patientsWithAbha(SUBJECT_TYPES);
 
         assertEquals(2, patients.size());
         assertEquals("subject-1", patients.get(0).get("subjectUUID"));

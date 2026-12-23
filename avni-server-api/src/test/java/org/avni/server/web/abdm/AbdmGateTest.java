@@ -11,6 +11,7 @@ import org.avni.server.domain.extenalSystem.ExternalSystemConfig;
 import org.avni.server.framework.security.UserContextHolder;
 import org.avni.server.service.OrganisationConfigService;
 import org.avni.server.service.abdm.AbdmAccess;
+import org.avni.server.service.abdm.AbdmSubjectAccess;
 import org.avni.server.service.abdm.eka.EkaHipService;
 import org.avni.server.service.abdm.eka.EkaHiuService;
 import org.avni.server.service.abdm.hip.AbdmHipLinkingService;
@@ -32,6 +33,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -42,6 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // before the gate.
 public class AbdmGateTest {
     private static final long ORG = 3L;
+    private static final java.util.Set<Long> VIEWABLE = java.util.Set.of(11L);
     private static final String CONSENT = "{\"abhaAddress\":\"a.patient\",\"requesterName\":\"A Doctor\",\"requesterRegistrationNumber\":\"REG-1\"}";
 
     private final AccessControlService accessControlService = mock(AccessControlService.class);
@@ -52,6 +55,7 @@ public class AbdmGateTest {
     private final EkaHiuService ekaHiu = mock(EkaHiuService.class);
     private final AbdmHiuConsentService consents = mock(AbdmHiuConsentService.class);
     private final AbdmHiuDataService data = mock(AbdmHiuDataService.class);
+    private final AbdmSubjectAccess subjectAccess = mock(AbdmSubjectAccess.class);
     private AbdmHipController hipController;
     private AbdmHiuController hiuController;
     private MockMvc mvc;
@@ -64,15 +68,16 @@ public class AbdmGateTest {
         context.setOrganisation(organisation);
         UserContextHolder.create(context);
         AbdmAccess access = new AbdmAccess(organisationConfigService, configRepository, new org.avni.server.service.abha.EkaEnvironments("sandbox,production"));
-        hipController = new AbdmHipController(linking, ekaHip, accessControlService, access);
-        hiuController = new AbdmHiuController(ekaHiu, consents, data, accessControlService, access);
+        hipController = new AbdmHipController(linking, ekaHip, accessControlService, access, subjectAccess);
+        hiuController = new AbdmHiuController(ekaHiu, consents, data, accessControlService, access, subjectAccess);
         mvc = MockMvcBuilders.standaloneSetup(hipController, hiuController).setControllerAdvice(new AbdmControllerAdvice()).build();
-        when(linking.patientsWithAbha()).thenReturn(List.of());
+        when(subjectAccess.viewableSubjectTypeIds()).thenReturn(VIEWABLE);
+        when(linking.patientsWithAbha(VIEWABLE)).thenReturn(List.of());
         when(linking.careContexts(anyString())).thenReturn(List.of());
         when(ekaHip.linkCareContexts(anyString())).thenReturn(List.of());
         when(ekaHiu.requestConsent(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(Map.of("uuid", "u-1", "status", "REQUESTED"));
-        when(consents.list()).thenReturn(List.of());
-        when(data.records(anyString())).thenReturn(List.of());
+        when(consents.list(VIEWABLE)).thenReturn(List.of());
+        when(data.records(anyString(), eq(VIEWABLE))).thenReturn(List.of());
     }
 
     @After
@@ -128,13 +133,13 @@ public class AbdmGateTest {
         for (RequestBuilder request : HIP) mvc.perform(request).andExpect(status().isOk());
         for (RequestBuilder request : hiu()) mvc.perform(request).andExpect(status().isOk());
 
-        verify(linking).patientsWithAbha();
+        verify(linking).patientsWithAbha(VIEWABLE);
         verify(linking).careContexts("s-1");
         verify(ekaHip).linkCareContexts("s-1");
         verify(linking).requeueGivenUp();
         verify(ekaHiu).requestConsent(any(), any(), any(), any(), any(), any(), any(), any());
-        verify(consents).list();
-        verify(data).records("c-1");
+        verify(consents).list(VIEWABLE);
+        verify(data).records("c-1", VIEWABLE);
     }
 
     @Test
@@ -187,6 +192,18 @@ public class AbdmGateTest {
         for (RequestBuilder request : HIP) assertRefused(request);
         verifyNoInteractions(linking, ekaHip);
         verify(accessControlService, never()).checkPrivilege(PrivilegeType.EditOrganisationConfiguration);
+    }
+
+    // A patient of a subject type the user may not view is neither opened nor linked, and Eka is not called.
+    @Test
+    public void aPatientTheUserMayNotViewIsNeitherOpenedNorLinked() throws Exception {
+        settings(true, true, full());
+        doThrow(AvniAccessException.createNoPrivilegeException(PrivilegeType.ViewSubject)).when(subjectAccess).requireViewable("s-1");
+
+        assertRefused(get("/web/abdm/hip/subjects/s-1/care-contexts"));
+        assertRefused(post("/web/abdm/hip/subjects/s-1/link"));
+
+        verifyNoInteractions(linking, ekaHip);
     }
 
     // Standalone MockMvc has no advice for the platform's access exception, so it surfaces as the request's failure.

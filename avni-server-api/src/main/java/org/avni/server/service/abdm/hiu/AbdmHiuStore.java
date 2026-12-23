@@ -62,7 +62,7 @@ public class AbdmHiuStore {
     }
 
     // The patient an ABHA address belongs to in this organisation, for the HIU list (M1 abha_link).
-    public record Patient(String name, String abhaNumber) {
+    public record Patient(String name, String abhaNumber, long subjectTypeId) {
     }
 
     // One status a consent request (consentId null) or an artefact took, and when (V1_414 abdm_consent_status).
@@ -368,12 +368,12 @@ public class AbdmHiuStore {
         java.util.Map<String, Patient> out = new java.util.LinkedHashMap<>();
         if (byName.isEmpty()) return out;
         jdbc.query("select split_part(lower(l.abha_address), '@', 1) as name_part, concat_ws(' ', i.first_name, i.middle_name, i.last_name) as name, " +
-                        "l.abha_number from abha_link l join individual i on i.id = l.individual_id where l.organisation_id = :org " +
+                        "l.abha_number, i.subject_type_id from abha_link l join individual i on i.id = l.individual_id where l.organisation_id = :org " +
                         "and l.is_voided = false and i.is_voided = false and split_part(lower(l.abha_address), '@', 1) in (:names) order by i.id",
                 params().addValue("names", byName.keySet()),
                 rs -> {
                     String given = byName.get(rs.getString("name_part"));
-                    if (given != null) out.putIfAbsent(given, new Patient(rs.getString("name"), rs.getString("abha_number")));
+                    if (given != null) out.putIfAbsent(given, new Patient(rs.getString("name"), rs.getString("abha_number"), rs.getLong("subject_type_id")));
                 });
         return out;
     }

@@ -4,9 +4,11 @@ import org.avni.server.service.abdm.hip.AbdmFlows;
 import org.avni.server.service.abdm.hip.AbdmRequestException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,10 +46,16 @@ public class AbdmHiuDataService {
 
     // [{careContextReference, hipId, transactionId, receivedAt, checksumMatched, bundle}]. Nothing once the consent is
     // withdrawn, refused or expired, or past its erase date, and only records under an artefact still granted, whether or
-    // not the hourly erase has run yet (HIU_FLOW_202, HIU_FLOW_301). Each call is logged first (AbdmRecordReads).
-    public List<Map<String, Object>> records(String consentRequestUuid) {
+    // not the hourly erase has run yet (HIU_FLOW_202, HIU_FLOW_301). Each call is logged first (AbdmRecordReads). Records of
+    // a patient here who is not of a subject type given, those the user may view, are refused; that is not a read.
+    public List<Map<String, Object>> records(String consentRequestUuid, Collection<Long> viewableSubjectTypeIds) {
         AbdmHiuStore.Consent request = store.findConsentRequestByUuid(consentRequestUuid)
                 .orElseThrow(() -> AbdmRequestException.notFound("Consent request not found"));
+        AbdmHiuStore.Patient patient = request.abhaAddress() == null ? null
+                : store.patientsByAbhaAddress(List.of(request.abhaAddress())).get(request.abhaAddress());
+        if (patient != null && !viewableSubjectTypeIds.contains(patient.subjectTypeId())) {
+            throw new AbdmRequestException(HttpStatus.FORBIDDEN, "You do not have access to this patient");
+        }
         reads.log(consentRequestUuid);
         List<Map<String, Object>> out = new ArrayList<>();
         if (ENDED.contains(request.status())) return out;

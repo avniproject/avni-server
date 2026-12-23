@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.avni.server.service.abdm.hip.AbdmTestSupport.HIU_ID;
 import static org.junit.Assert.assertEquals;
@@ -31,6 +32,7 @@ public class AbdmHiuDataServiceTest {
 
     private final AbdmHiuStore store = mock(AbdmHiuStore.class);
     private final AbdmRecordReads reads = mock(AbdmRecordReads.class);
+    private static final Set<Long> VIEWABLE = Set.of(11L);
     private AbdmHiuDataService service;
 
     @Before
@@ -46,7 +48,7 @@ public class AbdmHiuDataServiceTest {
                 Instant.parse("2026-10-25T10:00:00Z"), true, AbdmJson.read(BUNDLE), "artefact-1")));
         when(store.findArtefacts(List.of("cr-1"))).thenReturn(List.of(new AbdmHiuStore.Artefact("cr-1", "artefact-1", "GRANTED", "RECEIVED", 1)));
 
-        Map<String, Object> r = service.records("uuid-3").get(0);
+        Map<String, Object> r = service.records("uuid-3", VIEWABLE).get(0);
 
         assertEquals("enc-1", r.get("careContextReference"));
         assertEquals("test-hip", r.get("hipId"));
@@ -62,7 +64,7 @@ public class AbdmHiuDataServiceTest {
         when(store.findConsentRequestByUuid("uuid-4")).thenReturn(Optional.of(new AbdmHiuStore.Consent(4, "uuid-4", null, null, null,
                 "ramesh.gond@sbx", null, HIU_ID, null, null, null, null, null, "FAILED", "Eka refused the consent request", null, null)));
 
-        assertTrue(service.records("uuid-4").isEmpty());
+        assertTrue(service.records("uuid-4", VIEWABLE).isEmpty());
     }
 
     // HIU_FLOW_202 and 301: records stayed on screen after the patient withdrew the consent, or it expired.
@@ -73,7 +75,7 @@ public class AbdmHiuDataServiceTest {
             when(store.records("cr-1")).thenReturn(List.of(record("artefact-1")));
             when(store.findArtefacts(List.of("cr-1"))).thenReturn(List.of(new AbdmHiuStore.Artefact("cr-1", "artefact-1", "GRANTED", "RECEIVED", 1)));
 
-            assertTrue(ended, service.records("uuid-3").isEmpty());
+            assertTrue(ended, service.records("uuid-3", VIEWABLE).isEmpty());
         }
     }
 
@@ -83,7 +85,7 @@ public class AbdmHiuDataServiceTest {
         when(store.records("cr-1")).thenReturn(List.of(record("artefact-1")));
         when(store.findArtefacts(List.of("cr-1"))).thenReturn(List.of(new AbdmHiuStore.Artefact("cr-1", "artefact-1", "GRANTED", "RECEIVED", 1)));
 
-        assertTrue(service.records("uuid-3").isEmpty());
+        assertTrue(service.records("uuid-3", VIEWABLE).isEmpty());
     }
 
     @Test
@@ -93,9 +95,25 @@ public class AbdmHiuDataServiceTest {
         when(store.findArtefacts(List.of("cr-1"))).thenReturn(List.of(new AbdmHiuStore.Artefact("cr-1", "artefact-1", "GRANTED", "RECEIVED", 1),
                 new AbdmHiuStore.Artefact("cr-1", "artefact-2", "REVOKED", "RECEIVED", 1)));
 
-        List<Map<String, Object>> shown = service.records("uuid-3");
+        List<Map<String, Object>> shown = service.records("uuid-3", VIEWABLE);
 
         assertEquals(1, shown.size());
+    }
+
+    // Records of a patient here whose subject type the user may not view stay closed, as the list leaves out their name.
+    @Test
+    public void recordsOfAPatientTheUserMayNotViewAreRefused_andNotLoggedAsRead() {
+        when(store.findConsentRequestByUuid("uuid-3")).thenReturn(Optional.of(requestWith("GRANTED", null)));
+        when(store.records("cr-1")).thenReturn(List.of(record("artefact-1")));
+        when(store.findArtefacts(List.of("cr-1"))).thenReturn(List.of(new AbdmHiuStore.Artefact("cr-1", "artefact-1", "GRANTED", "RECEIVED", 1)));
+        when(store.patientsByAbhaAddress(List.of("ramesh.gond@sbx"))).thenReturn(Map.of("ramesh.gond@sbx",
+                new AbdmHiuStore.Patient("Ramesh Gond", "91123456789012", 12L)));
+
+        AbdmRequestException e = assertThrows(AbdmRequestException.class, () -> service.records("uuid-3", VIEWABLE));
+
+        assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, e.getStatus());
+        verifyNoInteractions(reads);
+        assertEquals(1, service.records("uuid-3", Set.of(12L)).size());
     }
 
     // F10: every read of a request's records is logged, before anything is read.
@@ -105,8 +123,8 @@ public class AbdmHiuDataServiceTest {
         when(store.records("cr-1")).thenReturn(List.of(record("artefact-1")));
         when(store.findArtefacts(List.of("cr-1"))).thenReturn(List.of(new AbdmHiuStore.Artefact("cr-1", "artefact-1", "GRANTED", "RECEIVED", 1)));
 
-        service.records("uuid-3");
-        service.records("uuid-3");
+        service.records("uuid-3", VIEWABLE);
+        service.records("uuid-3", VIEWABLE);
 
         InOrder order = inOrder(reads, store);
         order.verify(reads).log("uuid-3");
@@ -118,7 +136,7 @@ public class AbdmHiuDataServiceTest {
     public void aReadOfAnUnknownRequestIsRefusedAndNotLogged() {
         when(store.findConsentRequestByUuid("uuid-9")).thenReturn(Optional.empty());
 
-        assertThrows(AbdmRequestException.class, () -> service.records("uuid-9"));
+        assertThrows(AbdmRequestException.class, () -> service.records("uuid-9", VIEWABLE));
 
         verifyNoInteractions(reads);
     }
@@ -129,7 +147,7 @@ public class AbdmHiuDataServiceTest {
         when(store.findConsentRequestByUuid("uuid-3")).thenReturn(Optional.of(requestWith("GRANTED", null)));
         doThrow(new IllegalStateException("database down")).when(reads).log("uuid-3");
 
-        assertThrows(IllegalStateException.class, () -> service.records("uuid-3"));
+        assertThrows(IllegalStateException.class, () -> service.records("uuid-3", VIEWABLE));
 
         verify(store, never()).records(anyString());
     }

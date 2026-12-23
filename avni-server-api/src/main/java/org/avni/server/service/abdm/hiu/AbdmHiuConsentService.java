@@ -4,6 +4,7 @@ import org.avni.server.service.abdm.hip.AbdmFlows;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,11 +20,13 @@ public class AbdmHiuConsentService {
         this.store = store;
     }
 
-    // [{uuid, abhaAddress, patientName, abhaNumber (masked), consentRequestId, purposeCode, hiTypes, from, to, expiry,
+    // [{uuid, abhaAddress, patientName, abhaNumber (masked), patientHidden, consentRequestId, purposeCode, hiTypes, from, to, expiry,
     //   status, statusHistory:[{status, at}], error, createdAt, artefacts:[{consentId, status, dataFlowStatus, records}]}]
     // NHA's list (HIU_FLOW_104): the patient, the ABHA number, the record types, the dates, the expiry, and when each
     // status came. The dates and expiry are what the patient granted once granted (EkaHiuService), else what was asked.
-    public List<Map<String, Object>> list() {
+    // patientHidden: the patient is here, but not of a subject type given, those the user may view; their name and number
+    // are left out. A patient who is not here at all has neither, and is not hidden.
+    public List<Map<String, Object>> list(Collection<Long> viewableSubjectTypeIds) {
         List<AbdmHiuStore.Consent> requests = store.listConsentRequests();
         List<String> requestIds = requests.stream().map(AbdmHiuStore.Consent::consentRequestId).filter(id -> id != null).collect(Collectors.toList());
         Map<String, List<AbdmHiuStore.Artefact>> artefacts = store.findArtefacts(requestIds)
@@ -42,10 +45,13 @@ public class AbdmHiuConsentService {
         for (AbdmHiuStore.Consent r : requests) {
             Map<String, Object> m = new LinkedHashMap<>();
             AbdmHiuStore.Patient patient = r.abhaAddress() == null || patients == null ? null : patients.get(r.abhaAddress());
+            boolean hidden = patient != null && !viewableSubjectTypeIds.contains(patient.subjectTypeId());
+            if (hidden) patient = null;
             m.put("uuid", r.uuid());
             m.put("abhaAddress", r.abhaAddress());
             m.put("patientName", patient == null ? null : patient.name());
             m.put("abhaNumber", patient == null ? null : AbdmFlows.maskedAbhaNumber(patient.abhaNumber()));
+            m.put("patientHidden", hidden);
             m.put("consentRequestId", r.consentRequestId());
             m.put("purposeCode", r.purposeCode());
             m.put("hiTypes", r.hiTypes() == null ? List.of() : java.util.Arrays.stream(r.hiTypes().split(",")).map(String::trim)

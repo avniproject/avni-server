@@ -88,7 +88,9 @@ public class AbdmHipStore {
                 params().addValue("number", digits, Types.VARCHAR), SUBJECT);
     }
 
-    public List<PatientRow> patientsWithAbha(String hipId) {
+    // Narrowed in the query, not after it: the list stops at 500, and one narrowed later would come out short.
+    public List<PatientRow> patientsWithAbha(String hipId, Collection<Long> subjectTypeIds) {
+        if (subjectTypeIds.isEmpty()) return List.of();
         return jdbc.query("select i.uuid, " + NAME + " as name, l.abha_number, l.abha_address, " +
                         "(select count(*) from encounter e where e.individual_id = i.id and e.is_voided = false " +
                         "   and e.encounter_date_time is not null and e.cancel_date_time is null) as encounters, " +
@@ -96,8 +98,8 @@ public class AbdmHipStore {
                         "   and c.hip_id = :hip and c.status = 'LINKED') as linked " +
                         "from abha_link l join individual i on i.id = l.individual_id " +
                         "where l.organisation_id = :org and l.is_voided = false and i.is_voided = false " +
-                        "order by i.first_name, i.last_name limit 500",
-                params().addValue("hip", hipId, Types.VARCHAR),
+                        "and i.subject_type_id in (:subjectTypes) order by i.first_name, i.last_name limit 500",
+                params().addValue("hip", hipId, Types.VARCHAR).addValue("subjectTypes", subjectTypeIds),
                 (rs, n) -> new PatientRow(rs.getString("uuid"), rs.getString("name"), rs.getString("abha_number"),
                         rs.getString("abha_address"), rs.getLong("encounters"), rs.getLong("linked")));
     }

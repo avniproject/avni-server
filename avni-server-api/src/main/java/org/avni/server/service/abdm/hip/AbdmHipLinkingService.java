@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -78,12 +79,12 @@ public class AbdmHipLinkingService {
 
     // ---- web
 
-    // Every patient with an ABHA, with their visits linked under any of the organisation's HIP IDs.
-    public List<Map<String, Object>> patientsWithAbha() {
+    // Every patient of these subject types with an ABHA, with their visits linked under any of the organisation's HIP IDs.
+    public List<Map<String, Object>> patientsWithAbha(Collection<Long> subjectTypeIds) {
         EkaSystemConfig orgSettings = settings.current();
         Map<String, Map<String, Object>> bySubject = new LinkedHashMap<>();
         for (String hipId : orgSettings.getHipIds()) {
-            for (AbdmHipStore.PatientRow r : store.patientsWithAbha(hipId)) {
+            for (AbdmHipStore.PatientRow r : store.patientsWithAbha(hipId, subjectTypeIds)) {
                 Map<String, Object> m = bySubject.get(r.subjectUuid());
                 if (m != null) {
                     m.put("linked", (Long) m.get("linked") + r.linked());

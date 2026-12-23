@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import org.avni.server.domain.accessControl.PrivilegeType;
 import org.avni.server.service.abdm.AbdmAccess;
 import org.avni.server.service.abdm.AbdmJson;
+import org.avni.server.service.abdm.AbdmSubjectAccess;
 import org.avni.server.service.abdm.eka.EkaHiuService;
 import org.avni.server.service.abdm.hip.AbdmFlows;
 import org.avni.server.service.abdm.hip.AbdmRequestException;
@@ -24,7 +25,8 @@ import java.util.Map;
 
 // The webapp's HIU screens: ask a patient for consent, follow the requests, read the records received.
 // Each endpoint checks ViewAbdmRecords, then answers 404 unless the organisation can receive records (AbdmAccess.hiuOn).
-// Every read of records is logged (AbdmRecordReads).
+// Every read of records is logged (AbdmRecordReads). A patient registered here is named, and their records shown, only to
+// a user who may view their subject type (AbdmSubjectAccess).
 // Not @Transactional: requesting consent calls Eka.
 @RestController
 public class AbdmHiuController {
@@ -33,14 +35,16 @@ public class AbdmHiuController {
     private final AbdmHiuDataService dataService;
     private final AccessControlService accessControlService;
     private final AbdmAccess access;
+    private final AbdmSubjectAccess subjectAccess;
 
     public AbdmHiuController(EkaHiuService ekaHiuService, AbdmHiuConsentService consentService, AbdmHiuDataService dataService,
-                             AccessControlService accessControlService, AbdmAccess access) {
+                             AccessControlService accessControlService, AbdmAccess access, AbdmSubjectAccess subjectAccess) {
         this.ekaHiuService = ekaHiuService;
         this.consentService = consentService;
         this.dataService = dataService;
         this.accessControlService = accessControlService;
         this.access = access;
+        this.subjectAccess = subjectAccess;
     }
 
     // {abhaAddress, from:"YYYY-MM-DD", to:"YYYY-MM-DD", expiry:"YYYY-MM-DD", hiTypes:[...], purposeCode, requesterName,
@@ -60,7 +64,7 @@ public class AbdmHiuController {
     public List<Map<String, Object>> consentRequests() {
         accessControlService.checkPrivilege(PrivilegeType.ViewAbdmRecords);
         access.requireHiuOn();
-        return consentService.list();
+        return consentService.list(subjectAccess.viewableSubjectTypeIds());
     }
 
     @GetMapping("/web/abdm/hiu/consent-requests/{uuid}/records")
@@ -68,7 +72,7 @@ public class AbdmHiuController {
     public List<Map<String, Object>> records(@PathVariable("uuid") String uuid) {
         accessControlService.checkPrivilege(PrivilegeType.ViewAbdmRecords);
         access.requireHiuOn();
-        return dataService.records(uuid);
+        return dataService.records(uuid, subjectAccess.viewableSubjectTypeIds());
     }
 
     private static LocalDate date(JsonNode body, String field) {
