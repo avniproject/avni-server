@@ -88,22 +88,26 @@ public class BundleGroupPrivilegeImportTest extends AbstractControllerIntegratio
         assertToldTheUploader(imported, UNKNOWN_PRIVILEGE_UUID, organisation.getGroup().getUuid());
     }
 
-    // With ABDM off the User Groups screen hides ABDM's privileges, so a bundle's grant of one is not stored unseen.
+    // With ABDM off the User Groups screen hides ABDM's privileges, so a bundle's rows for them are not stored unseen. A
+    // bundle from an organisation with ABDM on carries them for every group, allowed or not, so they are left out without
+    // a word to the uploader: the upload is as clean as it was before ABDM.
     @Test
-    public void aGrantOfAnAbdmPrivilegeIsSkippedWhereAbdmIsOffAndTheRestImport() throws Exception {
+    public void rowsForAbdmPrivilegesAreLeftOutQuietlyWhereAbdmIsOffAndTheRestImport() throws Exception {
         TestDataSetupService.TestOrganisationData organisation = testDataSetupService.setupOrganisation("bundleprivabdm");
         setUser(organisation.getUser());
         List<Map<String, Object>> grants = List.of(
                 grant(organisation, "privilegeType", PrivilegeType.EditUserGroup.name()),
                 grant(organisation, "privilegeType", PrivilegeType.ViewAbdmRecords.name()),
+                denied(grant(organisation, "privilegeType", PrivilegeType.ShareAbdmRecords.name())),
                 grant(organisation, "privilegeType", PrivilegeType.EditOrganisationConfiguration.name()));
 
         Imported imported = importGrants(organisation, grants);
 
         assertBothKnownGrantsImported(organisation.getUser());
         assertThrows(AvniAccessException.class, () -> accessControlService.checkPrivilege(organisation.getUser(), PrivilegeType.ViewAbdmRecords));
-        assertWarned(imported.logged, PrivilegeType.ViewAbdmRecords.name());
-        assertToldTheUploader(imported, PrivilegeType.ViewAbdmRecords.name(), organisation.getGroup().getUuid());
+        assertEquals(List.of(), groupPrivilegeRepository.findByGroup_IdAndImplVersion(organisation.getGroup().getId(), 1).stream()
+                .map(stored -> stored.getPrivilege().getType()).filter(type -> type.name().contains("Abdm")).toList());
+        assertUploaderToldNothing(imported);
     }
 
     // The type is the bundle's text: a line break in it cannot start a line of its own in the log.
@@ -128,8 +132,17 @@ public class BundleGroupPrivilegeImportTest extends AbstractControllerIntegratio
 
         Imported imported = importGrants(organisation, List.of(grant(organisation, "privilegeType", PrivilegeType.EditUserGroup.name())));
 
+        assertUploaderToldNothing(imported);
+    }
+
+    private void assertUploaderToldNothing(Imported imported) {
         assertEquals(0, imported.step.getWriteSkipCount());
         assertFalse(errorFile(imported.step).exists() && errorFile(imported.step).length() > 0);
+    }
+
+    private static Map<String, Object> denied(Map<String, Object> grant) {
+        grant.put("allow", false);
+        return grant;
     }
 
     private void assertBothKnownGrantsImported(User user) {

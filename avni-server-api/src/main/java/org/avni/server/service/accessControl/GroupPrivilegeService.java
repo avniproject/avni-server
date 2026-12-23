@@ -214,12 +214,12 @@ public class GroupPrivilegeService implements NonScopeAwareService {
                     skipped.add(skip);
                     return;
                 }
-                // With ABDM off the User Groups screen hides these, so a grant stored now could not be seen or taken back.
+                // With ABDM off the User Groups screen hides these, so a grant stored now could not be seen or taken back. The
+                // uploader is not told: a bundle from an organisation with ABDM on names each of them for every group, and
+                // leaving them out here is what is wanted, not an error.
                 if (!abdmSwitchedOn && bundleContractPrivilege.getEntityType() == PrivilegeEntityType.Abdm) {
-                    String skip = String.format("Privilege %s needs ABDM, which is off for this organisation; its grant to group %s is skipped",
+                    logger.info("groupPrivilege.json: ABDM is off for this organisation; {} of group {} is left out",
                             bundleContractPrivilege.getType().name(), oneLine(groupPrivilegeBundleContract.getGroupUUID()));
-                    logger.warn("groupPrivilege.json: {}", skip);
-                    skipped.add(skip);
                     return;
                 }
                 GroupPrivilege groupPrivilege = groupPrivileges.stream().filter(gp ->
