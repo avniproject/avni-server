@@ -242,14 +242,13 @@ public class ConsentServiceTest extends ConsentIntegrationTestBase {
     }
 
     @Test
-    public void withdrawalNamingAnotherPersonsConsentIsStoredWithWarning() {
+    public void withdrawalNamingAnotherPersonsConsentIsRefused() throws Exception {
         Individual someoneElse = personIn(subjectType, catchment.getAddressLevel1());
         postAs(fieldWorker, "/consents", consentBody("c-1", someoneElse, noticeUuid));
 
-        assertEquals(200, postAs(fieldWorker, "/consentWithdrawals", withdrawalBody("w-1", person, "c-1", noticeUuid)).getStatusCode().value());
+        assertRefused(postAs(fieldWorker, "/consentWithdrawals", withdrawalBody("w-1", person, "c-1", noticeUuid)), "Consent c-1 belongs to another person.");
 
-        assertEquals(1, count("consent_withdrawal"));
-        assertWarned("w-1", "c-1");
+        assertEquals(0, count("consent_withdrawal"));
     }
 
     private void assertRefused(ResponseEntity<String> response, String message) throws Exception {

@@ -98,8 +98,7 @@ public class ConsentService {
             if (consent == null)
                 throw new ConsentUploadRefused(String.format("Consent %s is not on the server.", request.getConsentUuid()));
             if (!Objects.equals(consent.getIndividual().getId(), individual.getId()))
-                logger.warn("Withdrawal {} of person {} names consent {} of another person {}; stored as sent",
-                        request.getUuid(), individual.getUuid(), consent.getUuid(), consent.getIndividual().getUuid());
+                throw new ConsentUploadRefused(String.format("Consent %s belongs to another person.", request.getConsentUuid()));
         }
 
         ConsentWithdrawal withdrawal = new ConsentWithdrawal();
