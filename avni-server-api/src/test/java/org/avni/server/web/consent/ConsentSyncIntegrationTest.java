@@ -216,6 +216,20 @@ public class ConsentSyncIntegrationTest extends ConsentIntegrationTestBase {
         assertFalse(String.valueOf(withoutTime.getBody()).contains("c-1"));
     }
 
+    @Test
+    public void pullWithoutViewSubjectIsRefused() throws Exception {
+        asAdmin();
+        SubjectType unseen = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity().setType(Subject.Person).build());
+        actAs(own.getUser2());
+
+        for (String path : List.of("/consent/v2", "/consent", "/consentWithdrawal/v2", "/consentWithdrawal")) {
+            ResponseEntity<String> response = template.getForEntity(path + "?lastModifiedDateTime=" + BEGINNING + "&now=" + FAR_FUTURE + "&subjectTypeUuid=" + unseen.getUuid(), String.class);
+            assertEquals(path + " " + response.getBody(), 403, response.getStatusCode().value());
+            assertEquals(path, Map.of("message", "You need the View subject permission for this subject type to receive its consents."), readMap(response.getBody()));
+        }
+        assertEquals(200, template.getForEntity("/consent/v2?lastModifiedDateTime=" + BEGINNING + "&now=" + FAR_FUTURE + "&subjectTypeUuid=" + subjectType.getUuid(), String.class).getStatusCode().value());
+    }
+
     private void upload(User user, String path, Map<String, Object> body) {
         ResponseEntity<String> response = postAs(user, path, body);
         assertEquals(response.getBody(), 200, response.getStatusCode().value());

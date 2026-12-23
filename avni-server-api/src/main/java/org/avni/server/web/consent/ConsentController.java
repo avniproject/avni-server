@@ -4,11 +4,14 @@ import org.avni.server.dao.SubjectTypeRepository;
 import org.avni.server.dao.consent.ConsentRepository;
 import org.avni.server.dao.consent.ConsentWithdrawalRepository;
 import org.avni.server.domain.SubjectType;
+import org.avni.server.domain.accessControl.AvniAccessException;
+import org.avni.server.domain.accessControl.PrivilegeType;
 import org.avni.server.domain.consent.Consent;
 import org.avni.server.domain.consent.ConsentWithdrawal;
 import org.avni.server.domain.sync.SyncEntityName;
 import org.avni.server.service.ScopeBasedSyncService;
 import org.avni.server.service.UserService;
+import org.avni.server.service.accessControl.AccessControlService;
 import org.avni.server.service.consent.ConsentService;
 import org.avni.server.service.consent.ConsentUploadRefused;
 import org.avni.server.web.RestControllerResourceProcessor;
@@ -55,6 +58,8 @@ public class ConsentController {
     private final ScopeBasedSyncService<Consent> consentSync;
     private final ScopeBasedSyncService<ConsentWithdrawal> withdrawalSync;
     private final UserService userService;
+    private final AccessControlService accessControlService;
+    static final String NO_VIEW_PRIVILEGE = "You need the View subject permission for this subject type to receive its consents.";
 
     private final RestControllerResourceProcessor<Consent> consents = new RestControllerResourceProcessor<>() {
         @Override
@@ -86,7 +91,8 @@ public class ConsentController {
     @Autowired
     public ConsentController(ConsentService consentService, ConsentRepository consentRepository, ConsentWithdrawalRepository consentWithdrawalRepository,
                              SubjectTypeRepository subjectTypeRepository, ScopeBasedSyncService<Consent> consentSync,
-                             ScopeBasedSyncService<ConsentWithdrawal> withdrawalSync, UserService userService) {
+                             ScopeBasedSyncService<ConsentWithdrawal> withdrawalSync, UserService userService,
+                             AccessControlService accessControlService) {
         this.consentService = consentService;
         this.consentRepository = consentRepository;
         this.consentWithdrawalRepository = consentWithdrawalRepository;
@@ -94,6 +100,7 @@ public class ConsentController {
         this.consentSync = consentSync;
         this.withdrawalSync = withdrawalSync;
         this.userService = userService;
+        this.accessControlService = accessControlService;
     }
 
     @GetMapping(value = "/consent/v2")
@@ -150,7 +157,10 @@ public class ConsentController {
 
     private SubjectType subjectType(String subjectTypeUuid) {
         if (subjectTypeUuid == null || subjectTypeUuid.isEmpty()) return null;
-        return subjectTypeRepository.findByUuid(subjectTypeUuid);
+        SubjectType subjectType = subjectTypeRepository.findByUuid(subjectTypeUuid);
+        // As the sync details: a phone only pulls the records of subject types it may see.
+        if (subjectType != null) accessControlService.checkSubjectPrivilege(PrivilegeType.ViewSubject, subjectType);
+        return subjectType;
     }
 
     @PostMapping(value = "/consents")
@@ -163,6 +173,12 @@ public class ConsentController {
     @PreAuthorize(value = "hasAnyAuthority('user')")
     public AvniEntityResponse saveWithdrawal(@RequestBody ConsentWithdrawalRequest request) {
         return new AvniEntityResponse(consentService.saveFromPhone(request));
+    }
+
+    // The exception's own text names a privilege enum; the phone shows this sentence instead.
+    @ExceptionHandler(AvniAccessException.class)
+    public ResponseEntity<Map<String, String>> noPrivilege(AvniAccessException e) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).contentType(MediaType.APPLICATION_JSON).body(Map.of("message", NO_VIEW_PRIVILEGE));
     }
 
     @ExceptionHandler(ConsentUploadRefused.class)
