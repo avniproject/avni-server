@@ -20,10 +20,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Stores the consents and withdrawals phones send (avniproject/avni-server#1146). A record is kept once, as first
@@ -44,21 +48,47 @@ public class ConsentService {
     private final IndividualRepository individualRepository;
     private final ObservationService observationService;
     private final CatchmentService catchmentService;
+    private final TransactionTemplate write;
+    private final TransactionTemplate lookUpAfterClash;
 
     @Autowired
     public ConsentService(ConsentRepository consentRepository, ConsentWithdrawalRepository consentWithdrawalRepository,
                           PublishedConsentNoticeRepository publishedConsentNoticeRepository, IndividualRepository individualRepository,
-                          ObservationService observationService, CatchmentService catchmentService) {
+                          ObservationService observationService, CatchmentService catchmentService,
+                          PlatformTransactionManager transactionManager) {
         this.consentRepository = consentRepository;
         this.consentWithdrawalRepository = consentWithdrawalRepository;
         this.publishedConsentNoticeRepository = publishedConsentNoticeRepository;
         this.individualRepository = individualRepository;
         this.observationService = observationService;
         this.catchmentService = catchmentService;
+        this.write = new TransactionTemplate(transactionManager);
+        this.lookUpAfterClash = new TransactionTemplate(transactionManager);
+        this.lookUpAfterClash.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.lookUpAfterClash.setReadOnly(true);
     }
 
-    @Transactional
     public Consent saveFromPhone(ConsentRequest request) {
+        return onceOnly(() -> insert(request), () -> consentRepository.findByUuidAndOrganisationId(request.getUuid(), organisationId()));
+    }
+
+    public ConsentWithdrawal saveFromPhone(ConsentWithdrawalRequest request) {
+        return onceOnly(() -> insert(request), () -> consentWithdrawalRepository.findByUuidAndOrganisationId(request.getUuid(), organisationId()));
+    }
+
+    // Two phones can send a record's first upload at the same moment, and the second insert then breaks the unique key.
+    // That transaction can run no further query, so the stored row is read in a new one and answered, as for a repeat.
+    private <T> T onceOnly(Supplier<T> insert, Supplier<T> stored) {
+        try {
+            return write.execute(status -> insert.get());
+        } catch (DataIntegrityViolationException clash) {
+            T row = lookUpAfterClash.execute(status -> stored.get());
+            if (row == null) throw clash;
+            return row;
+        }
+    }
+
+    private Consent insert(ConsentRequest request) {
         Consent stored = consentRepository.findByUuidAndOrganisationId(request.getUuid(), organisationId());
         if (stored != null) return stored;
         if (request.getSavedDateTime() == null)
@@ -86,11 +116,10 @@ public class ConsentService {
         consent.setVoided(request.isVoided());
         fill(consent, individual, request.getSavedDateTime(), request.getSource());
         consent.setObservations(observationService.createObservations(request.getObservations()));
-        return consentRepository.save(consent);
+        return consentRepository.saveAndFlush(consent);
     }
 
-    @Transactional
-    public ConsentWithdrawal saveFromPhone(ConsentWithdrawalRequest request) {
+    private ConsentWithdrawal insert(ConsentWithdrawalRequest request) {
         ConsentWithdrawal stored = consentWithdrawalRepository.findByUuidAndOrganisationId(request.getUuid(), organisationId());
         if (stored != null) return stored;
         if (request.getSavedDateTime() == null)
@@ -119,7 +148,7 @@ public class ConsentService {
         withdrawal.setVoided(request.isVoided());
         fill(withdrawal, individual, request.getSavedDateTime(), request.getSource());
         withdrawal.setObservations(observationService.createObservations(request.getObservations()));
-        return consentWithdrawalRepository.save(withdrawal);
+        return consentWithdrawalRepository.saveAndFlush(withdrawal);
     }
 
     private void fill(ConsentRecord record, Individual individual, org.joda.time.DateTime savedDateTime, String source) {
