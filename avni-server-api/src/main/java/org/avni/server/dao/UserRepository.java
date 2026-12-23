@@ -18,6 +18,7 @@ import org.springframework.data.rest.core.annotation.RepositoryRestResource;
 import org.springframework.data.rest.core.annotation.RestResource;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -57,6 +58,8 @@ public interface UserRepository extends AvniJpaRepository<User, Long>, JpaSpecif
     List<UserWebProjection> findAllByOrganisationIdAndIsVoidedFalse(Long organisationId);
     List<User> findAllByIsVoidedFalseAndOrganisationId(Long organisationId);
     List<User> findAllByOrganisationId(Long organisationId);
+    @RestResource(exported = false)
+    List<User> findAllByOrganisationIdAndUsernameIn(Long organisationId, Collection<String> usernames);
 
     @Query(value = "SELECT u FROM User u left join u.accountAdmin as aa " +
             "where u.isVoided = false " +

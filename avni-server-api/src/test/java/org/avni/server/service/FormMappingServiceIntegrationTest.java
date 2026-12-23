@@ -24,14 +24,17 @@ import org.avni.server.service.builder.TestGroupService;
 import org.avni.server.service.builder.TestProgramService;
 import org.avni.server.service.builder.TestSubjectTypeService;
 import org.avni.server.web.request.FormMappingContract;
+import org.avni.server.web.request.application.FormContract;
 import org.avni.server.web.validation.ValidationException;
 import org.junit.Before;
 import org.junit.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.jdbc.Sql;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -63,6 +66,8 @@ public class FormMappingServiceIntegrationTest extends AbstractControllerIntegra
     private TestGroupService testGroupService;
     @Autowired
     private FormMappingService formMappingService;
+    @Autowired
+    private FormService formService;
     @Autowired
     private FormMappingRepository formMappingRepository;
     @Autowired
@@ -553,5 +558,249 @@ public class FormMappingServiceIntegrationTest extends AbstractControllerIntegra
         assertNotNull("the decision form survives its sibling being voided",
                 formMappingRepository.findByUuid(approvalForm.getUuid()));
         assertFalse(formMappingRepository.findByUuid(approvalForm.getUuid()).isVoided());
+    }
+
+    private void assertRefusedAsConsentShape(Runnable save) {
+        try {
+            save.run();
+            fail("Expected the consent mapping to be refused");
+        } catch (ValidationException e) {
+            assertEquals(FormMappingService.CONSENT_FORM_ON_SUBJECT_TYPE_ONLY, e.getMessage());
+        }
+    }
+
+    @Test
+    public void consentFormMappedToSubjectTypeIsAccepted() {
+        FormMappingContract consent = requestFor(FormType.Consent, null, null);
+        FormMappingContract withdrawal = requestFor(FormType.ConsentWithdrawal, null, null);
+
+        formMappingService.createOrUpdateFormMapping(consent);
+        formMappingService.createOrUpdateFormMapping(withdrawal);
+
+        assertNotNull(formMappingRepository.findByUuid(consent.getUuid()));
+        assertNotNull(formMappingRepository.findByUuid(withdrawal.getUuid()));
+    }
+
+    @Test
+    public void consentFormMappedToProgramIsRefused() {
+        Program program = aProgram("consentProgram");
+        assertRefusedAsConsentShape(() -> formMappingService.createOrUpdateFormMapping(requestFor(FormType.Consent, program, null)));
+        assertRefusedAsConsentShape(() -> formMappingService.createOrUpdateFormMapping(requestFor(FormType.ConsentWithdrawal, program, null)));
+    }
+
+    @Test
+    public void consentFormMappedToEncounterTypeIsRefused() {
+        EncounterType encounterType = anEncounterType();
+        assertRefusedAsConsentShape(() -> formMappingService.createOrUpdateFormMapping(requestFor(FormType.Consent, null, encounterType)));
+    }
+
+    @Test
+    public void consentFormMappedToProgramIsRefusedThroughTheEmptyFormMappingRoute() {
+        Program program = aProgram("consentProgramEmptyRoute");
+        assertRefusedAsConsentShape(() -> formMappingService.createOrUpdateEmptyFormMapping(requestFor(FormType.Consent, program, null)));
+    }
+
+    @Test
+    public void secondConsentFormForTheSameSubjectTypeIsRefused() {
+        formMappingService.createOrUpdateFormMapping(requestForNamedForm(FormType.Consent, "First consent", null));
+
+        assertRefusedWith(requestForNamedForm(FormType.Consent, "Second consent", null), "First consent");
+    }
+
+    @Test
+    public void secondConsentFormIsRefusedNamingTheConsentForm() {
+        formMappingService.createOrUpdateFormMapping(requestForNamedForm(FormType.Consent, "First consent", null));
+        formMappingService.createOrUpdateFormMapping(requestForNamedForm(FormType.ConsentWithdrawal, "First withdrawal", null));
+
+        assertRefusedWithMessage(requestForNamedForm(FormType.Consent, "Second consent", null),
+                "First consent is already the consent form for st1052, and a subject type can have only one.");
+        assertRefusedWithMessage(requestForNamedForm(FormType.ConsentWithdrawal, "Second withdrawal", null),
+                "First withdrawal is already the consent withdrawal form for st1052, and a subject type can have only one.");
+    }
+
+    private void assertRefusedWithMessage(FormMappingContract contract, String message) {
+        try {
+            formMappingService.createOrUpdateFormMapping(contract);
+            fail("Expected the mapping to be refused");
+        } catch (ValidationException e) {
+            assertEquals(message, e.getMessage());
+        }
+    }
+
+    @Test
+    public void consentFormOnASubjectTypeThatIsNotAPersonOrIndividualIsRefused() {
+        for (org.avni.server.application.Subject type : List.of(org.avni.server.application.Subject.Group,
+                org.avni.server.application.Subject.Household, org.avni.server.application.Subject.User)) {
+            SubjectType other = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity()
+                    .setName("consent" + type).setUuid("consent" + type).setType(type).build());
+            for (FormType formType : List.of(FormType.Consent, FormType.ConsentWithdrawal)) {
+                FormMappingContract contract = requestFor(formType, null, null);
+                contract.setSubjectTypeUUID(other.getUuid());
+                try {
+                    formMappingService.createOrUpdateFormMapping(contract);
+                    fail("Expected a " + formType + " form on a " + type + " subject type to be refused");
+                } catch (ValidationException e) {
+                    assertEquals(FormMappingService.CONSENT_FORM_ON_PERSON_OR_INDIVIDUAL_ONLY, e.getMessage());
+                }
+            }
+        }
+    }
+
+    @Test
+    public void switchingAFormOnAGroupSubjectTypeToConsentIsRefused() throws Exception {
+        SubjectType household = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity()
+                .setName("consentHousehold").setUuid("consentHousehold").setType(org.avni.server.application.Subject.Household).build());
+        Form form = saveFormOfType(FormType.BeneficiaryIdentification);
+        formMappingRepository.saveFormMapping(new FormMappingBuilder().withForm(form).withSubjectType(household).build());
+
+        try {
+            formService.saveForm(formContractOfType(form, FormType.Consent));
+            fail("Expected a Consent form on a Household subject type to be refused");
+        } catch (ValidationException e) {
+            assertEquals(FormMappingService.CONSENT_FORM_ON_PERSON_OR_INDIVIDUAL_ONLY, e.getMessage());
+        }
+    }
+
+    @Test
+    public void theDatabaseRefusesAConsentFormOnAProgramWrittenAroundTheService() {
+        Program program = aProgram("consentProgramBackstop");
+        FormMapping formMapping = new FormMappingBuilder()
+                .withForm(saveFormOfType(FormType.Consent)).withSubjectType(subjectType).withProgram(program).build();
+
+        try {
+            formMappingRepository.saveFormMapping(formMapping);
+            formMappingRepository.flush();
+            fail("Expected check_form_mapping_uniqueness to refuse the mapping");
+        } catch (RuntimeException e) {
+            assertTrue("Expected the form type rule, got: " + e, stackMentions(e, "is of type Consent"));
+        }
+    }
+
+    private boolean stackMentions(Throwable e, String fragment) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t.getMessage() != null && t.getMessage().contains(fragment)) return true;
+        }
+        return false;
+    }
+
+    @Test
+    public void consentFormWithNoSubjectTypeIsRefusedThroughTheEmptyFormMappingRoute() {
+        FormMappingContract contract = requestFor(FormType.Consent, null, null);
+        contract.setSubjectTypeUUID(null);
+
+        assertRefusedAsConsentShape(() -> formMappingService.createOrUpdateEmptyFormMapping(contract));
+    }
+
+    private FormContract formContractOfType(Form form, FormType formType) {
+        FormContract contract = new FormContract();
+        contract.setUuid(form.getUuid());
+        contract.setName(form.getName());
+        contract.setFormType(formType.name());
+        contract.setFormElementGroups(new ArrayList<>());
+        return contract;
+    }
+
+    @Test
+    public void switchingAFormOnAProgramToConsentIsRefused() {
+        Form enrolmentForm = testProgramService.addProgramAndGetFormMapping(
+                new ProgramBuilder().withName("consentSwitchProgram").withUuid("consentSwitchProgram").build(), subjectType).getForm();
+
+        assertRefusedAsConsentShape(() -> {
+            try {
+                formService.saveForm(formContractOfType(enrolmentForm, FormType.Consent));
+            } catch (Exception e) {
+                if (e instanceof RuntimeException) throw (RuntimeException) e;
+                throw new RuntimeException(e);
+            }
+        });
+    }
+
+    @Test
+    public void switchingAFormOnASubjectTypeAloneToConsentIsAccepted() throws Exception {
+        Form form = saveFormOfType(FormType.BeneficiaryIdentification);
+        formMappingRepository.saveFormMapping(new FormMappingBuilder().withForm(form).withSubjectType(subjectType).build());
+
+        formService.saveForm(formContractOfType(form, FormType.Consent));
+
+        assertEquals(FormType.Consent, formRepository.findByUuid(form.getUuid()).getFormType());
+    }
+
+    @Test
+    public void switchingAFormToConsentWhenTheSubjectTypeAlreadyHasOneIsRefused() {
+        formMappingService.createOrUpdateFormMapping(requestForNamedForm(FormType.Consent, "Existing consent", null));
+        Form form = saveFormOfType(FormType.BeneficiaryIdentification);
+        formMappingRepository.saveFormMapping(new FormMappingBuilder().withForm(form).withSubjectType(subjectType).build());
+
+        try {
+            formService.saveForm(formContractOfType(form, FormType.Consent));
+            fail("Expected a second Consent form on the subject type to be refused");
+        } catch (ValidationException e) {
+            assertTrue("Should name the form already attached, got: " + e.getMessage(), e.getMessage().contains("Existing consent"));
+            assertTrue("Should name the consent form, got: " + e.getMessage(), e.getMessage().contains("the consent form for st1052"));
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private Form aConsentFormOnAProgramWrittenAroundTheChecks() {
+        Form enrolmentForm = testProgramService.addProgramAndGetFormMapping(
+                new ProgramBuilder().withName("legacyConsentProgram").withUuid("legacyConsentProgram").build(), subjectType).getForm();
+        enrolmentForm.setFormType(FormType.Consent);
+        return formRepository.save(enrolmentForm);
+    }
+
+    @Test
+    public void resavingAConsentFormWithoutChangingItsTypeIsNotRechecked() throws Exception {
+        Form form = aConsentFormOnAProgramWrittenAroundTheChecks();
+        FormContract contract = formContractOfType(form, FormType.Consent);
+        contract.setName("Renamed consent");
+
+        formService.saveForm(contract);
+
+        assertEquals("Renamed consent", formRepository.findByUuid(form.getUuid()).getName());
+    }
+
+    @Test
+    public void voidingAnExistingConsentFormIsNotRechecked() throws Exception {
+        Form form = aConsentFormOnAProgramWrittenAroundTheChecks();
+        FormContract contract = formContractOfType(form, FormType.Consent);
+        contract.setVoided(true);
+
+        formService.saveForm(contract);
+
+        assertTrue(formRepository.findByUuid(form.getUuid()).isVoided());
+    }
+
+    @Test
+    public void switchingAFormOnAProgramToConsentIsRefusedEvenWhileVoidingIt() {
+        Form enrolmentForm = testProgramService.addProgramAndGetFormMapping(
+                new ProgramBuilder().withName("voidConsentProgram").withUuid("voidConsentProgram").build(), subjectType).getForm();
+        FormContract contract = formContractOfType(enrolmentForm, FormType.Consent);
+        contract.setVoided(true);
+
+        assertRefusedAsConsentShape(() -> {
+            try {
+                formService.saveForm(contract);
+            } catch (Exception e) {
+                if (e instanceof RuntimeException) throw (RuntimeException) e;
+                throw new RuntimeException(e);
+            }
+        });
+    }
+
+    @Test
+    public void restoringAVoidedConsentFormOnAProgramIsRefused() {
+        Form form = aConsentFormOnAProgramWrittenAroundTheChecks();
+        form.setVoided(true);
+        formRepository.save(form);
+
+        assertRefusedAsConsentShape(() -> {
+            try {
+                formService.saveForm(formContractOfType(form, FormType.Consent));
+            } catch (Exception e) {
+                if (e instanceof RuntimeException) throw (RuntimeException) e;
+                throw new RuntimeException(e);
+            }
+        });
     }
 }

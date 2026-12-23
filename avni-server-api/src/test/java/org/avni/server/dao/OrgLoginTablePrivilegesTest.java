@@ -209,4 +209,56 @@ public class OrgLoginTablePrivilegesTest extends AbstractControllerIntegrationTe
             return null;
         });
     }
+
+    private static final String[] CONSENT_TEMPLATE_TABLES = {"public.consent_template_set", "public.consent_template_set_language"};
+
+    @Test
+    public void aNewOrgLoginReadsConsentTemplateSetsButCannotChangeThem() {
+        inRolledBackTransaction(statement -> {
+            statement.execute("select create_db_user('" + NEW_ROLE + "', 'password')");
+            assertConsentTemplateTablesReadOnly(statement, NEW_ROLE);
+        });
+    }
+
+    /**
+     * An organisation login that existed before the consent tables were added is narrowed by the statement
+     * V1_423 runs for existing logins, and a later migration granting a table in the usual pattern leaves the
+     * consent tables read-only.
+     */
+    @Test
+    public void anExistingOrgLoginIsNarrowedOnConsentTemplateSetsAndALaterMigrationDoesNotWidenIt() {
+        inRolledBackTransaction(statement -> {
+            statement.execute("select create_db_user('" + OLD_ROLE + "', 'password')");
+            statement.execute("grant all on public.consent_template_set, public.consent_template_set_language to " + OLD_ROLE);
+            assertTrue(privilege(statement, OLD_ROLE, "public.consent_template_set", "UPDATE"));
+
+            statement.execute("select revoke_write_on_account_tables(a.rolname) from pg_roles a where pg_has_role('openchs', a.oid, 'member')");
+            assertConsentTemplateTablesReadOnly(statement, OLD_ROLE);
+
+            statement.execute("select grant_all_on_table(a.rolname, 'individual') from pg_roles a where pg_has_role('openchs', a.oid, 'member')");
+            assertConsentTemplateTablesReadOnly(statement, OLD_ROLE);
+            assertTrue("the owner must keep write on consent_template_set",
+                    privilege(statement, "openchs", "public.consent_template_set", "UPDATE"));
+        });
+    }
+
+    @Test
+    public void publicHoldsNothingOnConsentTemplateSets() {
+        inRolledBackTransaction(statement -> {
+            for (String table : CONSENT_TEMPLATE_TABLES) {
+                for (String p : new String[]{"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "TRIGGER"}) {
+                    assertFalse("PUBLIC must not hold " + p + " on " + table, publicHolds(statement, table, p));
+                }
+            }
+        });
+    }
+
+    private void assertConsentTemplateTablesReadOnly(Statement statement, String role) throws SQLException {
+        for (String table : CONSENT_TEMPLATE_TABLES) {
+            assertTrue(role + " must read " + table, privilege(statement, role, table, "SELECT"));
+            for (String p : new String[]{"INSERT", "UPDATE", "DELETE", "TRUNCATE", "TRIGGER"}) {
+                assertFalse(role + " must not hold " + p + " on " + table, privilege(statement, role, table, p));
+            }
+        }
+    }
 }

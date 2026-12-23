@@ -2,6 +2,8 @@ package org.avni.server.service;
 
 import org.springframework.transaction.annotation.Transactional;
 import org.avni.server.dao.*;
+import org.avni.server.dao.consent.ConsentRepository;
+import org.avni.server.dao.consent.ConsentWithdrawalRepository;
 import org.avni.server.dao.individualRelationship.IndividualRelationshipRepository;
 import org.avni.server.domain.sync.SyncEntityName;
 import org.avni.server.domain.*;
@@ -42,6 +44,8 @@ public class SubjectMigrationService implements ScopeAwareService<SubjectMigrati
     private final ConceptRepository conceptRepository;
     private final IndividualService individualService;
     private final AvniJobRepository avniJobRepository;
+    private final ConsentRepository consentRepository;
+    private final ConsentWithdrawalRepository consentWithdrawalRepository;
 
     public enum BulkSubjectMigrationModes {
         byAddress,
@@ -60,7 +64,8 @@ public class SubjectMigrationService implements ScopeAwareService<SubjectMigrati
                                    GroupSubjectRepository groupSubjectRepository, AddressLevelService addressLevelService,
                                    ChecklistRepository checklistRepository,
                                    ChecklistItemRepository checklistItemRepository,
-                                   IndividualRelationshipRepository individualRelationshipRepository, AccessControlService accessControlService, LocationRepository locationRepository, ConceptRepository conceptRepository, IndividualService individualService, AvniJobRepository avniJobRepository) {
+                                   IndividualRelationshipRepository individualRelationshipRepository, AccessControlService accessControlService, LocationRepository locationRepository, ConceptRepository conceptRepository, IndividualService individualService, AvniJobRepository avniJobRepository,
+                                   ConsentRepository consentRepository, ConsentWithdrawalRepository consentWithdrawalRepository) {
         this.entityApprovalStatusRepository = entityApprovalStatusRepository;
         this.subjectMigrationRepository = subjectMigrationRepository;
         this.subjectTypeRepository = subjectTypeRepository;
@@ -78,6 +83,8 @@ public class SubjectMigrationService implements ScopeAwareService<SubjectMigrati
         this.conceptRepository = conceptRepository;
         this.individualService = individualService;
         this.avniJobRepository = avniJobRepository;
+        this.consentRepository = consentRepository;
+        this.consentWithdrawalRepository = consentWithdrawalRepository;
     }
 
     @Override
@@ -156,6 +163,8 @@ public class SubjectMigrationService implements ScopeAwareService<SubjectMigrati
                 groupSubjectRepository.updateSyncAttributesForMemberSubject(individual.getId(), newAddressLevel.getId());
             }
             entityApprovalStatusRepository.updateSyncAttributesForIndividual(individual.getId(), newAddressLevel.getId(), newObsSingleStringValueSyncConcept1, newObsSingleStringValueSyncConcept2);
+            consentRepository.updateSyncAttributesForIndividual(individual.getId(), newAddressLevel.getId(), newObsSingleStringValueSyncConcept1, newObsSingleStringValueSyncConcept2);
+            consentWithdrawalRepository.updateSyncAttributesForIndividual(individual.getId(), newAddressLevel.getId(), newObsSingleStringValueSyncConcept1, newObsSingleStringValueSyncConcept2);
             checklistItemRepository.setChangedForSync(individual);
             checklistRepository.setChangedForSync(individual);
             individualRelationshipRepository.setChangedForSync(individual);

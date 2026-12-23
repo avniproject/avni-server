@@ -40,6 +40,8 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -196,6 +198,153 @@ public class OrganisationConfigControllerIntegrationTest extends AbstractControl
         conceptService.saveOrUpdateConcepts(List.of(contractFor(unrelated)), ConceptContract.RequestType.Bundle);
 
         assertThat(storedConfig().getLastModifiedDateTime()).isEqualTo(before);
+    }
+
+    // ---- avniproject/avni-server#1141: the data protection contact ----
+
+    private static final String CONTACT_KEY = "dataProtectionContact";
+
+    private static Map<String, Object> validContact() {
+        Map<String, Object> contact = new LinkedHashMap<>();
+        contact.put("publicName", "Example Trust");
+        contact.put("role", "Data Protection Officer");
+        contact.put("name", "A. Person");
+        contact.put("phone", "9876543210");
+        contact.put("email", "dpo@example.org");
+        contact.put("staffTerm", "our team");
+        contact.put("website", "https://example.org");
+        return contact;
+    }
+
+    private String settingsBody(Map<String, Object> settings) throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("settings", settings);
+        return mapper.writeValueAsString(body);
+    }
+
+    private Map<String, Object> contactSettings(Object contact) {
+        Map<String, Object> settings = new LinkedHashMap<>();
+        settings.put(CONTACT_KEY, contact);
+        return settings;
+    }
+
+    private void storeContact(Map<String, Object> contact) {
+        OrganisationConfig config = storedConfig();
+        config.getSettings().put(CONTACT_KEY, contact);
+        organisationConfigRepository.save(config);
+    }
+
+    @Test
+    public void anInvalidContactIsRefusedWithItsReason() throws Exception {
+        Map<String, Object> contact = new LinkedHashMap<>();
+        contact.put("publicName", "Org");
+        contact.put("email", "bad");
+
+        mockMvc.perform(put("/organisationConfig").contentType(MediaType.APPLICATION_JSON).content(settingsBody(contactSettings(contact))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("role is required")))
+                .andExpect(jsonPath("$.message", containsString("email is not a valid email address")));
+
+        assertThat(storedConfig().getSettings()).doesNotContainKey(CONTACT_KEY);
+    }
+
+    @Test
+    public void aContactWithoutAWebsiteIsRefused() throws Exception {
+        Map<String, Object> contact = validContact();
+        contact.remove("website");
+
+        mockMvc.perform(put("/organisationConfig").contentType(MediaType.APPLICATION_JSON).content(settingsBody(contactSettings(contact))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("website is required")));
+
+        assertThat(storedConfig().getSettings()).doesNotContainKey(CONTACT_KEY);
+    }
+
+    @Test
+    public void aRefusedSaveDoesNotMergeTheOtherSettingsEither() throws Exception {
+        Map<String, Object> settings = contactSettings(new LinkedHashMap<>());
+        settings.put("languages", List.of("en", "hi_IN"));
+
+        mockMvc.perform(put("/organisationConfig").contentType(MediaType.APPLICATION_JSON).content(settingsBody(settings)))
+                .andExpect(status().isBadRequest());
+
+        assertThat(storedConfig().getSettings().get("languages")).isNotEqualTo(List.of("en", "hi_IN"));
+    }
+
+    @Test
+    public void aValidContactIsSaved() throws Exception {
+        mockMvc.perform(put("/organisationConfig").contentType(MediaType.APPLICATION_JSON).content(settingsBody(contactSettings(validContact()))))
+                .andExpect(status().isOk());
+
+        assertThat(storedConfig().getSettings().get(CONTACT_KEY)).isEqualTo(validContact());
+    }
+
+    @Test
+    public void aStoredContactCannotBeClearedByAPut() throws Exception {
+        storeContact(validContact());
+
+        for (Object cleared : new Object[]{null, new LinkedHashMap<>(), ""}) {
+            mockMvc.perform(put("/organisationConfig").contentType(MediaType.APPLICATION_JSON).content(settingsBody(contactSettings(cleared))))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message", containsString("Data protection contact")));
+
+            assertThat(storedConfig().getSettings().get(CONTACT_KEY)).isEqualTo(validContact());
+        }
+    }
+
+    @Test
+    public void aPostRefusesAnInvalidContactWithItsReason() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/organisationConfig").contentType(MediaType.APPLICATION_JSON).content(settingsBody(contactSettings(new LinkedHashMap<>()))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("publicName is required")));
+    }
+
+    @Test
+    public void aStoredContactCannotBeClearedByAPost() throws Exception {
+        storeContact(validContact());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/organisationConfig").contentType(MediaType.APPLICATION_JSON).content(settingsBody(contactSettings(null))))
+                .andExpect(status().isBadRequest());
+
+        assertThat(storedConfig().getSettings().get(CONTACT_KEY)).isEqualTo(validContact());
+    }
+
+    // Characterisation tests: the key-level merge in OrganisationConfigService.updateOrganisationConfigSettings
+    // already leaves a key the request does not carry alone. They guard that against a later change to replace
+    // settings whole.
+    @Test
+    public void savingLanguagesKeepsTheContact() throws Exception {
+        storeContact(validContact());
+        String languagesBody = "{\"settings\":{\"languages\":[\"en\",\"hi_IN\"],\"myDashboardFilters\":[],\"searchFilters\":[]},\"worklistUpdationRule\":null}";
+
+        mockMvc.perform(put("/organisationConfig").contentType(MediaType.APPLICATION_JSON).content(languagesBody))
+                .andExpect(status().isOk());
+
+        assertThat(storedConfig().getSettings().get(CONTACT_KEY)).isEqualTo(validContact());
+        assertThat(storedConfig().getSettings().get("languages")).isEqualTo(List.of("en", "hi_IN"));
+    }
+
+    @Test
+    public void savingAWorklistRuleKeepsTheContact() throws Exception {
+        storeContact(validContact());
+
+        mockMvc.perform(put("/organisationConfig").contentType(MediaType.APPLICATION_JSON).content("{\"worklistUpdationRule\":\"function(){}\"}"))
+                .andExpect(status().isOk());
+
+        assertThat(storedConfig().getSettings().get(CONTACT_KEY)).isEqualTo(validContact());
+        assertThat(storedConfig().getWorklistUpdationRule()).isEqualTo("function(){}");
+    }
+
+    // An API round trip of every setting as stored, contact included, not a screen: no app designer screen sends the contact back.
+    @Test
+    public void savingTheWholeSettingsBackWithTheContactSucceeds() throws Exception {
+        storeContact(validContact());
+        Map<String, Object> everything = new LinkedHashMap<>(storedConfig().getSettingsForSerialization());
+
+        mockMvc.perform(put("/organisationConfig").contentType(MediaType.APPLICATION_JSON).content(settingsBody(everything)))
+                .andExpect(status().isOk());
+
+        assertThat(storedConfig().getSettings().get(CONTACT_KEY)).isEqualTo(validContact());
     }
 
     private OrganisationConfig storedConfig() {

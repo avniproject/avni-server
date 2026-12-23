@@ -43,7 +43,7 @@ public record EncounterWithLocationResponse(
                 encounter.getEncounterDateTime(),
                 encounter.getEarliestVisitDateTime(),
                 encounter.isVoided(),
-                new SubjectSummary(subject.getUuid(), subject.getLegacyId(), displayName, location),
+                new SubjectSummary(subject.getUuid(), subject.getLegacyId(), displayName, location, subject.isVoided()),
                 lastModifiedByName
         );
     }

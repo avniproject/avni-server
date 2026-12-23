@@ -2,6 +2,8 @@ package org.avni.server.importer.batch.sync.attributes;
 
 import org.avni.server.domain.SubjectType;
 import org.avni.server.dao.*;
+import org.avni.server.dao.consent.ConsentRepository;
+import org.avni.server.dao.consent.ConsentWithdrawalRepository;
 import org.springframework.batch.core.StepContribution;
 import org.springframework.batch.core.configuration.annotation.JobScope;
 import org.springframework.batch.core.scope.context.ChunkContext;
@@ -21,6 +23,8 @@ public class UpdateSyncAttributesTasklet implements Tasklet {
     private final ProgramEnrolmentRepository programEnrolmentRepository;
     private final ProgramEncounterRepository programEncounterRepository;
     private final GroupSubjectRepository groupSubjectRepository;
+    private final ConsentRepository consentRepository;
+    private final ConsentWithdrawalRepository consentWithdrawalRepository;
 
     @Value("#{jobParameters['subjectTypeId']}")
     private Long subjectTypeId;
@@ -32,7 +36,9 @@ public class UpdateSyncAttributesTasklet implements Tasklet {
                                        EncounterRepository encounterRepository,
                                        ProgramEnrolmentRepository programEnrolmentRepository,
                                        ProgramEncounterRepository programEncounterRepository,
-                                       GroupSubjectRepository groupSubjectRepository) {
+                                       GroupSubjectRepository groupSubjectRepository,
+                                       ConsentRepository consentRepository,
+                                       ConsentWithdrawalRepository consentWithdrawalRepository) {
         this.entityApprovalStatusRepository = entityApprovalStatusRepository;
         this.subjectTypeRepository = subjectTypeRepository;
         this.individualRepository = individualRepository;
@@ -40,6 +46,8 @@ public class UpdateSyncAttributesTasklet implements Tasklet {
         this.programEnrolmentRepository = programEnrolmentRepository;
         this.programEncounterRepository = programEncounterRepository;
         this.groupSubjectRepository = groupSubjectRepository;
+        this.consentRepository = consentRepository;
+        this.consentWithdrawalRepository = consentWithdrawalRepository;
     }
 
     @Override
@@ -53,6 +61,8 @@ public class UpdateSyncAttributesTasklet implements Tasklet {
         programEncounterRepository.updateConceptSyncAttributesForSubjectType(subjectTypeId, syncRegistrationConcept1, syncRegistrationConcept2);
         groupSubjectRepository.updateConceptSyncAttributesForSubjectType(subjectTypeId, syncRegistrationConcept1, syncRegistrationConcept2);
         entityApprovalStatusRepository.updateConceptSyncAttributesForSubjectType(subjectTypeId, syncRegistrationConcept1, syncRegistrationConcept2);
+        consentRepository.updateConceptSyncAttributesForSubjectType(subjectTypeId, syncRegistrationConcept1, syncRegistrationConcept2);
+        consentWithdrawalRepository.updateConceptSyncAttributesForSubjectType(subjectTypeId, syncRegistrationConcept1, syncRegistrationConcept2);
         return RepeatStatus.FINISHED;
     }
 }

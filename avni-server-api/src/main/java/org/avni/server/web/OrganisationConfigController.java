@@ -10,6 +10,8 @@ import org.avni.server.framework.security.UserContextHolder;
 import org.avni.server.importer.batch.sync.attributes.SyncAttributesJobListener;
 import org.avni.server.service.OrganisationConfigService;
 import org.avni.server.service.accessControl.AccessControlService;
+import org.avni.server.util.BadRequestError;
+import org.avni.server.util.ReactAdminUtil;
 import org.avni.server.web.request.OrganisationConfigRequest;
 import org.avni.server.web.response.OrganisationConfigResponse;
 import org.joda.time.DateTime;
@@ -25,6 +27,7 @@ import org.springframework.data.rest.webmvc.RepositoryRestController;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -72,11 +75,25 @@ public class OrganisationConfigController implements RestControllerResourceProce
             try {
                 organisationConfigService.updateOrganisationConfig(request, organisationConfig);
                 return new ResponseEntity<>(organisationConfig, HttpStatus.OK);
+            } catch (BadRequestError e) {
+                // Not swallowed: the service already marked this transaction rollback-only, so a 400 built here
+                // would turn into a 500 when the transaction ends. The handler below answers it instead.
+                throw e;
             } catch(Exception e) {
                 logger.error("Error updating organisationConfig", e);
                 return new ResponseEntity<>(HttpStatus.BAD_REQUEST);
             }
         }
+    }
+
+    /**
+     * Local to this controller, as FormController.validationFailed is: ErrorInterceptors answers a BadRequestError
+     * with a full Java stack trace, or an empty string where avni.exception.in.response is off, so the reason a
+     * save was refused would never reach the admin. {message: ...} is what the admin screens read.
+     */
+    @ExceptionHandler(BadRequestError.class)
+    public ResponseEntity<Object> badRequest(BadRequestError e) {
+        return ResponseEntity.badRequest().body(ReactAdminUtil.generateJsonError(e.getMessage()));
     }
 
     /**

@@ -1,3 +1,6 @@
+DROP TRIGGER IF EXISTS test_fail_version_publish ON consent_notice_version;
+DROP FUNCTION IF EXISTS test_fail_version_publish();
+TRUNCATE consent_withdrawal, consent, consent_notice_purpose_link, consent_notice_recipient, consent_notice_purpose, consent_personal_data_item, published_consent_notice, consent_notice_version, consent_template_set_language, consent_template_set;
 DELETE FROM checklist_item where 1 = 1;
 DELETE FROM checklist where 1 = 1;
 DELETE FROM checklist_item_detail where 1 = 1;

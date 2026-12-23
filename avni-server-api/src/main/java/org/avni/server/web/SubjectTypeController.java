@@ -20,6 +20,9 @@ import org.avni.server.domain.accessControl.PrivilegeType;
 import org.avni.server.domain.util.EntityUtil;
 import org.avni.server.service.*;
 import org.avni.server.service.accessControl.AccessControlService;
+import org.avni.server.service.consent.ConsentSwitchRefused;
+import org.avni.server.service.consent.SubjectTypeConsentService;
+import org.avni.server.service.consent.SubjectTypeConsentSettings;
 import org.avni.server.util.ReactAdminUtil;
 import org.avni.server.web.request.GroupRoleContract;
 import org.avni.server.web.request.SubjectTypeContract;
@@ -33,11 +36,14 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.EntityModel;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -203,7 +209,10 @@ public class SubjectTypeController implements RestControllerResourceProcessor<Su
         subjectType.setSyncRegistrationConcept2(request.getSyncRegistrationConcept2());
         subjectType.setNameHelpText(request.getNameHelpText());
         subjectTypeService.validateRemovalReasonConceptSetting(request.getSettings());
-        subjectType.setSettings(request.getSettings() != null ? request.getSettings() : subjectTypeService.getDefaultSettings());
+        // App Designer's page never changes the consent switch; a page opened before the switch keeps it as stored
+        // (avniproject/avni-server#1145).
+        JsonObject incomingSettings = request.getSettings() != null ? request.getSettings() : subjectTypeService.getDefaultSettings();
+        subjectType.setSettings(SubjectTypeConsentSettings.keepStoredConsentKeys(incomingSettings, subjectType.getId() == null ? null : subjectType.getSettings()));
         if (request.isAttendanceEnabled() != null) {
             subjectType.setAttendanceEnabled(request.isAttendanceEnabled());
         }
@@ -238,8 +247,17 @@ public class SubjectTypeController implements RestControllerResourceProcessor<Su
                     ReactAdminUtil.generateJsonError("Can't save subjectType with empty type")
             );
         }
+        if (Arrays.stream(Subject.values()).noneMatch(subject -> subject.name().equals(request.getType()))) {
+            return ResponseEntity.badRequest().body(ReactAdminUtil.generateJsonError(
+                    String.format("%s is not a known type of subject type.", request.getType())));
+        }
         subjectTypeService.validateShouldSyncByLocation(request.getName(), request.getType(), request.isShouldSyncByLocation(), request.isVoided());
         SubjectType subjectType = operationalSubjectType.getSubjectType();
+        // Consent applies only to Person and Individual subject types (avniproject/avni-server#1145). A bundle upload
+        // clears consent with a warning instead, so a bundle is never refused half way.
+        if (SubjectTypeConsentService.typeChangeLeavesConsentOnWrongType(subjectType, request.getType())) {
+            return ResponseEntity.badRequest().body(ReactAdminUtil.generateJsonError(SubjectTypeConsentService.typeChangeRefusal(subjectType, request.getType())));
+        }
         boolean wasAttendanceEnabled = subjectType.isAttendanceEnabled();
         boolean requestedIsGroup = Subject.Group.toString().equals(request.getType()) || Subject.Household.toString().equals(request.getType());
         boolean requestedIsHousehold = Subject.Household.toString().equals(request.getType());
@@ -370,5 +388,11 @@ public class SubjectTypeController implements RestControllerResourceProcessor<Su
             attendanceType.setVoided(contract.isVoided());
             attendanceTypeService.save(attendanceType);
         }
+    }
+
+    // The bulk save's refusal of a type change while consent is on (avniproject/avni-server#1145).
+    @ExceptionHandler(ConsentSwitchRefused.class)
+    public ResponseEntity<Map<String, String>> consentRefused(ConsentSwitchRefused e) {
+        return ResponseEntity.status(e.getStatus()).contentType(MediaType.APPLICATION_JSON).body(ReactAdminUtil.generateJsonError(e.getMessage()));
     }
 }

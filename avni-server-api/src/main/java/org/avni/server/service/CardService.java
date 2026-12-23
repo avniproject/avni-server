@@ -382,13 +382,10 @@ public class CardService implements NonScopeAwareService {
         if (uuids == null) return;
         for (String uuid : uuids) {
             if (!StringUtils.hasText(uuid)) continue;
-            T entity = findByUuid.apply(uuid);
-            if (entity == null) {
-                throw new BadRequestError("%s with uuid %s doesn't exist", entityTypeLabel, uuid);
-            }
-            if (findOperational.apply(entity, organisationId) == null) {
-                throw new BadRequestError("%s '%s' (%s) is not available in this organisation", entityTypeLabel, nameOf.apply(entity), uuid);
-            }
+            OperationalTypeCheck.problem(uuid, organisationId, entityTypeLabel, findByUuid, findOperational, nameOf)
+                    .ifPresent(problem -> {
+                        throw new BadRequestError("%s", problem);
+                    });
         }
     }
 

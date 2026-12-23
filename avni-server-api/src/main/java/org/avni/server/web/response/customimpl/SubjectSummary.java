@@ -6,5 +6,6 @@ public record SubjectSummary(
         String uuid,
         String externalId,
         String displayName,
-        Map<String, String> location
+        Map<String, String> location,
+        boolean voided
 ) {}

@@ -1,5 +1,6 @@
 package org.avni.server.service;
 
+import org.avni.server.service.consent.SubjectTypeConsentSettings;
 import com.fasterxml.jackson.core.PrettyPrinter;
 import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
 import org.apache.commons.io.IOUtils;
@@ -13,6 +14,15 @@ import org.avni.server.application.Form;
 import org.avni.server.application.FormMapping;
 import org.avni.server.dao.*;
 import org.avni.server.dao.application.*;
+import org.avni.server.dao.consent.ConsentNoticePurposeLinkRepository;
+import org.avni.server.dao.consent.ConsentRepository;
+import org.avni.server.dao.consent.ConsentWithdrawalRepository;
+import org.avni.server.dao.consent.ConsentNoticePurposeRepository;
+import org.avni.server.dao.consent.ConsentNoticeRecipientRepository;
+import org.avni.server.dao.consent.ConsentNoticeVersionRepository;
+import org.avni.server.dao.consent.ConsentPersonalDataItemRepository;
+import org.avni.server.service.consent.ConsentNoticeBundleService;
+import org.avni.server.dao.consent.PublishedConsentNoticeRepository;
 import org.avni.server.dao.externalSystem.ExternalSystemConfigRepository;
 import org.avni.server.dao.individualRelationship.*;
 import org.avni.server.dao.program.SubjectProgramEligibilityRepository;
@@ -143,6 +153,8 @@ public class OrganisationService {
     private final ProgramEnrolmentRepository programEnrolmentRepository;
     private final EncounterRepository encounterRepository;
     private final IndividualRepository individualRepository;
+    private final ConsentRepository consentRepository;
+    private final ConsentWithdrawalRepository consentWithdrawalRepository;
     private final EntityApprovalStatusRepository entityApprovalStatusRepository;
     private final CommentRepository commentRepository;
     private final CommentThreadRepository commentThreadRepository;
@@ -191,6 +203,13 @@ public class OrganisationService {
     private final CatchmentService catchmentService;
     private final CustomCardConfigRepository customCardConfigRepository;
     private final DownloadableContentRepository downloadableContentRepository;
+    private final PublishedConsentNoticeRepository publishedConsentNoticeRepository;
+    private final ConsentNoticeVersionRepository consentNoticeVersionRepository;
+    private final ConsentNoticePurposeLinkRepository consentNoticePurposeLinkRepository;
+    private final ConsentNoticeRecipientRepository consentNoticeRecipientRepository;
+    private final ConsentNoticePurposeRepository consentNoticePurposeRepository;
+    private final ConsentPersonalDataItemRepository consentPersonalDataItemRepository;
+    private final ConsentNoticeBundleService consentNoticeBundleService;
     private final ModelKeyRepository modelKeyRepository;
     private final OrgStorageCredentialRepository orgStorageCredentialRepository;
 
@@ -250,6 +269,8 @@ public class OrganisationService {
                                ProgramEnrolmentRepository programEnrolmentRepository,
                                EncounterRepository encounterRepository,
                                IndividualRepository individualRepository,
+                               ConsentRepository consentRepository,
+                               ConsentWithdrawalRepository consentWithdrawalRepository,
                                EntityApprovalStatusRepository entityApprovalStatusRepository,
                                CommentRepository commentRepository,
                                CommentThreadRepository commentThreadRepository,
@@ -291,7 +312,11 @@ public class OrganisationService {
                                DashboardMapper dashboardMapper,
                                GroupDashboardService groupDashboardService, CustomQueryService customQueryService, StorageManagementConfigRepository storageManagementConfigRepository, LocationService locationService, CatchmentService catchmentService, CustomCardConfigRepository customCardConfigRepository, DownloadableContentRepository downloadableContentRepository, ModelKeyRepository modelKeyRepository, OrgStorageCredentialRepository orgStorageCredentialRepository,
                                CalendarRepository calendarRepository, CalendarDateMarkerRepository calendarDateMarkerRepository, AttendanceTypeRepository attendanceTypeRepository,
-                               SessionRepository sessionRepository, AttendanceRecordRepository attendanceRecordRepository) {
+                               SessionRepository sessionRepository, AttendanceRecordRepository attendanceRecordRepository,
+                               PublishedConsentNoticeRepository publishedConsentNoticeRepository, ConsentNoticeVersionRepository consentNoticeVersionRepository,
+                               ConsentNoticePurposeLinkRepository consentNoticePurposeLinkRepository, ConsentNoticeRecipientRepository consentNoticeRecipientRepository,
+                               ConsentNoticePurposeRepository consentNoticePurposeRepository, ConsentPersonalDataItemRepository consentPersonalDataItemRepository,
+                               ConsentNoticeBundleService consentNoticeBundleService) {
         this.formRepository = formRepository;
         this.addressLevelTypeRepository = addressLevelTypeRepository;
         this.locationRepository = locationRepository;
@@ -349,6 +374,8 @@ public class OrganisationService {
         this.programEnrolmentRepository = programEnrolmentRepository;
         this.encounterRepository = encounterRepository;
         this.individualRepository = individualRepository;
+        this.consentRepository = consentRepository;
+        this.consentWithdrawalRepository = consentWithdrawalRepository;
         this.entityApprovalStatusRepository = entityApprovalStatusRepository;
         this.commentRepository = commentRepository;
         this.commentThreadRepository = commentThreadRepository;
@@ -395,6 +422,13 @@ public class OrganisationService {
         this.catchmentService = catchmentService;
         this.customCardConfigRepository = customCardConfigRepository;
         this.downloadableContentRepository = downloadableContentRepository;
+        this.publishedConsentNoticeRepository = publishedConsentNoticeRepository;
+        this.consentNoticeVersionRepository = consentNoticeVersionRepository;
+        this.consentNoticePurposeLinkRepository = consentNoticePurposeLinkRepository;
+        this.consentNoticeRecipientRepository = consentNoticeRecipientRepository;
+        this.consentNoticePurposeRepository = consentNoticePurposeRepository;
+        this.consentPersonalDataItemRepository = consentPersonalDataItemRepository;
+        this.consentNoticeBundleService = consentNoticeBundleService;
         this.modelKeyRepository = modelKeyRepository;
         this.orgStorageCredentialRepository = orgStorageCredentialRepository;
         this.calendarRepository = calendarRepository;
@@ -453,6 +487,8 @@ public class OrganisationService {
                 taskUnAssignmentRepository,
                 taskRepository,
                 userSubjectRepository,
+                consentWithdrawalRepository,
+                consentRepository,
                 individualRepository,
                 resetSyncRepository,
         };
@@ -484,6 +520,8 @@ public class OrganisationService {
                 "task_unassignment",
                 "task",
                 "user_subject",
+                "consent_withdrawal",
+                "consent",
                 "individual",
                 "reset_sync"
         );
@@ -522,12 +560,20 @@ public class OrganisationService {
                 answerConceptMigrationRepository,
                 conceptAnswerRepository,
                 conceptRepository,
+                // A notice's parts (avniproject/avni-server#1140): links reference programmes, encounter types and
+                // subject types, and every part references its version
+                consentNoticePurposeLinkRepository,
+                consentNoticeRecipientRepository,
+                consentNoticePurposeRepository,
+                consentPersonalDataItemRepository,
                 operationalEncounterTypeRepository,
                 encounterTypeRepository,
                 operationalProgramRepository,
                 programRepository,
                 attendanceTypeRepository,
                 operationalSubjectTypeRepository,
+                publishedConsentNoticeRepository,
+                consentNoticeVersionRepository,
                 subjectTypeRepository,
                 videoRepository,
                 dashboardSectionCardMappingRepository,
@@ -571,12 +617,18 @@ public class OrganisationService {
                 "answer_concept_migration",
                 "concept_answer",
                 "concept",
+                "consent_notice_purpose_link",
+                "consent_notice_recipient",
+                "consent_notice_purpose",
+                "consent_personal_data_item",
                 "operational_encounter_type",
                 "encounter_type",
                 "operational_program",
                 "program",
                 "attendance_type",
                 "operational_subject_type",
+                "published_consent_notice",
+                "consent_notice_version",
                 "subject_type",
                 "video",
                 "dashboard_section_card_mapping",
@@ -780,7 +832,13 @@ public class OrganisationService {
 
     public void addSubjectTypesJson(Long orgId, ZipOutputStream zos) throws IOException {
         Stream<SubjectType> subjectTypes = subjectTypeRepository.findAllByOrganisationId(orgId).stream();
-        List<SubjectTypeContract> subjectTypeContracts = subjectTypes.map(SubjectTypeContract::fromSubjectType)
+        // A downloaded bundle never carries the consent switch (avniproject/avni-server#1145). A copy, so the stored
+        // subject type is not changed.
+        List<SubjectTypeContract> subjectTypeContracts = subjectTypes.map(subjectType -> {
+                    SubjectTypeContract contract = SubjectTypeContract.fromSubjectType(subjectType);
+                    contract.setSettings(SubjectTypeConsentSettings.withoutConsentKeys(contract.getSettings()));
+                    return contract;
+                })
                 .collect(Collectors.toList());
         addFileToZip(zos, "subjectTypes.json", subjectTypeContracts);
     }
@@ -799,6 +857,20 @@ public class OrganisationService {
                 .map(CalendarDateMarkerContract::fromEntity)
                 .collect(Collectors.toList());
         addFileToZip(zos, "calendarDateMarkers.json", contracts);
+    }
+
+    /**
+     * The organisation's own personal data items, voided ones too (avniproject/avni-server#1140).
+     */
+    public void addConsentPersonalDataItemsJson(Long orgId, ZipOutputStream zos) throws IOException {
+        addFileToZip(zos, "consentPersonalDataItems.json", consentNoticeBundleService.exportDataItems(orgId));
+    }
+
+    /**
+     * The parts of each of the organisation's notice drafts; never a published version's (avniproject/avni-server#1140).
+     */
+    public void addConsentNoticeElementsJson(Long orgId, ZipOutputStream zos) throws IOException {
+        addFileToZip(zos, "consentNoticeElements.json", consentNoticeBundleService.exportDrafts(orgId));
     }
 
     public void addAttendanceTypesJson(Long orgId, ZipOutputStream zos) throws IOException {

@@ -1,5 +1,8 @@
 package org.avni.server.importer.batch.zip;
 
+import org.avni.server.service.consent.ConsentNoticeBundleService;
+import org.avni.server.web.request.consent.ConsentNoticeTreeContract;
+import org.avni.server.web.request.consent.ConsentPersonalDataItemContract;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.avni.messaging.contract.MessageRuleContract;
@@ -101,6 +104,7 @@ public class BundleZipFileImporter implements ItemWriter<BundleFile> {
     private final CalendarService calendarService;
     private final CalendarDateMarkerService calendarDateMarkerService;
     private final AttendanceTypeService attendanceTypeService;
+    private final ConsentNoticeBundleService consentNoticeBundleService;
 
     @Value("#{jobParameters['userId']}")
     private Long userId;
@@ -129,6 +133,10 @@ public class BundleZipFileImporter implements ItemWriter<BundleFile> {
         add("operationalEncounterTypes.json");
         add("calendars.json");
         add("calendarDateMarkers.json");
+        // As BundleService.createBundle exports them, after every subject type, programme and encounter type file:
+        // the organisation's data items, then its notice drafts' parts, whose purposes name both (avniproject/avni-server#1140)
+        add("consentPersonalDataItems.json");
+        add("consentNoticeElements.json");
         add("documentations.json");
         add("concepts.json");
         // attendanceTypes.json must come AFTER subjectTypes.json, encounterTypes.json and
@@ -196,7 +204,9 @@ public class BundleZipFileImporter implements ItemWriter<BundleFile> {
                                  TranslationService translationService,
                                  RuleService ruleService, GroupDashboardService groupDashboardService, CustomQueryService customQueryService, ConceptRepository conceptRepository,
                                  AvniSpringBatchJobHelper avniSpringBatchJobHelper,
-                                 CalendarService calendarService, CalendarDateMarkerService calendarDateMarkerService, AttendanceTypeService attendanceTypeService) {
+                                 CalendarService calendarService, CalendarDateMarkerService calendarDateMarkerService, AttendanceTypeService attendanceTypeService,
+                                 ConsentNoticeBundleService consentNoticeBundleService) {
+        this.consentNoticeBundleService = consentNoticeBundleService;
         this.authService = authService;
         this.conceptService = conceptService;
         this.formService = formService;
@@ -285,7 +295,7 @@ public class BundleZipFileImporter implements ItemWriter<BundleFile> {
         switch (fileName) {
             case "organisationConfig.json":
                 OrganisationConfigRequest organisationConfigRequest = convertString(fileData, OrganisationConfigRequest.class);
-                organisationConfigService.saveOrganisationConfig(organisationConfigRequest, organisation);
+                organisationConfigService.importOrganisationConfig(organisationConfigRequest, organisation);
                 break;
             case "addressLevelTypes.json":
                 AddressLevelTypeContract[] addressLevelTypeContracts = convertString(fileData, AddressLevelTypeContract[].class);
@@ -429,6 +439,12 @@ public class BundleZipFileImporter implements ItemWriter<BundleFile> {
             case "calendarDateMarkers.json":
                 CalendarDateMarkerContract[] calendarDateMarkerContracts = convertString(fileData, CalendarDateMarkerContract[].class);
                 calendarDateMarkerService.saveFromBundle(calendarDateMarkerContracts);
+                break;
+            case "consentPersonalDataItems.json":
+                consentNoticeBundleService.saveDataItemsFromBundle(convertString(fileData, ConsentPersonalDataItemContract[].class));
+                break;
+            case "consentNoticeElements.json":
+                consentNoticeBundleService.saveElementsFromBundle(convertString(fileData, ConsentNoticeTreeContract[].class));
                 break;
             case "attendanceTypes.json":
                 AttendanceTypeContract[] attendanceTypeContracts = convertString(fileData, AttendanceTypeContract[].class);

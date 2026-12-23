@@ -229,15 +229,17 @@ CREATE OR REPLACE FUNCTION revoke_write_on_account_tables(rolename text)
 $body$
 BEGIN
     -- Callers pass every role openchs is a member of, openchs included, and on RDS openchs is not a superuser:
-    -- never narrow the tables' owner (or anything that acts as it), or Avni loses write on its own account tables.
+    -- never narrow the tables' owner (or anything that acts as it), or Avni loses write on its own tables.
     IF pg_has_role(rolename, (SELECT relowner FROM pg_class WHERE oid = 'public.account_admin'::regclass), 'USAGE')
         OR pg_has_role(rolename, (SELECT relowner FROM pg_class WHERE oid = 'public.account'::regclass), 'USAGE')
+        OR pg_has_role(rolename, (SELECT relowner FROM pg_class WHERE oid = 'public.consent_template_set'::regclass), 'USAGE')
+        OR pg_has_role(rolename, (SELECT relowner FROM pg_class WHERE oid = 'public.consent_template_set_language'::regclass), 'USAGE')
         OR (SELECT rolsuper FROM pg_roles WHERE rolname = rolename) THEN
         RETURN 'skipped owner ' || quote_ident(rolename);
     END IF;
-    EXECUTE format('REVOKE ALL ON TABLE public.account_admin, public.account FROM %I', rolename);
-    EXECUTE format('GRANT SELECT ON TABLE public.account_admin, public.account TO %I', rolename);
-    RETURN 'account and account_admin read-only for ' || quote_ident(rolename);
+    EXECUTE format('REVOKE ALL ON TABLE public.account_admin, public.account, public.consent_template_set, public.consent_template_set_language FROM %I', rolename);
+    EXECUTE format('GRANT SELECT ON TABLE public.account_admin, public.account, public.consent_template_set, public.consent_template_set_language TO %I', rolename);
+    RETURN 'account, account_admin and consent template sets read-only for ' || quote_ident(rolename);
 END;
 $body$ LANGUAGE plpgsql;
 
@@ -426,6 +428,9 @@ begin
               (f.form_type = 'IndividualProfile' and
                (entityId is not null or observationsTypeEntityId is not null))
                   or
+              (f.form_type in ('Consent', 'ConsentWithdrawal') and
+               (entityId is not null or observationsTypeEntityId is not null))
+                  or
               (f.form_type = 'ProgramEnrolment' and
                (entityId is null or observationsTypeEntityId is not null))
                   or
@@ -457,7 +462,8 @@ begin
                    'ProgramEnrolment/Exit - with program, no encounter type | ' ||
                    'ProgramEncounter/Cancellation - with program and encounter type | ' ||
                    'Encounter/IndividualCancellation - no program, with encounter type | ' ||
-                   'Approval/Rejection - any combination';
+                   'Approval/Rejection - any combination | ' ||
+                   'Consent/ConsentWithdrawal - no program, no encounter type';
     end if;
 
     -- Check for duplicate mappings.

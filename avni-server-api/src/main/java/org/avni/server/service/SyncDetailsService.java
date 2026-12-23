@@ -62,6 +62,11 @@ public class SyncDetailsService {
             addToSyncableItems(syncableItems, SyncEntityName.Individual, subjectType.getUuid());
             addToSyncableItems(syncableItems, SyncEntityName.SubjectMigration, subjectType.getUuid());
             addToSyncableItems(syncableItems, SyncEntityName.SubjectProgramEligibility, subjectType.getUuid());
+            // Only these two types can have consent on (avniproject/avni-server#1145), so no other type costs a count query.
+            if (Subject.Person.equals(subjectType.getType()) || Subject.Individual.equals(subjectType.getType())) {
+                addToSyncableItems(syncableItems, SyncEntityName.Consent, subjectType.getUuid());
+                addToSyncableItems(syncableItems, SyncEntityName.ConsentWithdrawal, subjectType.getUuid());
+            }
             if (subjectType.isPerson()) {
                 addToSyncableItems(syncableItems, SyncEntityName.IndividualRelationship, subjectType.getUuid());
             }
@@ -122,7 +127,7 @@ public class SyncDetailsService {
                 SyncEntityName.Dashboard, SyncEntityName.DashboardSection, SyncEntityName.DashboardFilter, SyncEntityName.DashboardSectionCardMapping, SyncEntityName.ApprovalStatus, SyncEntityName.GroupDashboard,
                 SyncEntityName.News, SyncEntityName.UserInfo, SyncEntityName.Privilege, SyncEntityName.StandardReportCardType, SyncEntityName.Documentation, SyncEntityName.DocumentationItem,
                 SyncEntityName.Task, SyncEntityName.TaskType, SyncEntityName.TaskStatus, SyncEntityName.TaskUnAssignment, SyncEntityName.UserSubjectAssignment, SyncEntityName.LocationMapping,
-                SyncEntityName.MenuItem, SyncEntityName.CustomCardConfig, SyncEntityName.DownloadableContent,
+                SyncEntityName.MenuItem, SyncEntityName.CustomCardConfig, SyncEntityName.DownloadableContent, SyncEntityName.PublishedConsentNotice,
                 SyncEntityName.Calendar, SyncEntityName.CalendarDateMarker, SyncEntityName.AttendanceType
         ));
 

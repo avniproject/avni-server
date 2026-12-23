@@ -1,5 +1,8 @@
 package org.avni.server.web;
 
+import org.avni.server.service.consent.PublishedConsentNoticeService;
+import org.avni.server.service.consent.ConsentSyncService;
+import org.avni.server.service.consent.ConsentWithdrawalSyncService;
 import jakarta.annotation.PostConstruct;
 import org.avni.server.domain.sync.SyncEntityName;
 import org.avni.server.domain.JsonObject;
@@ -120,6 +123,9 @@ public class SyncController {
     private final SessionService sessionService;
     private final AttendanceRecordService attendanceRecordService;
     private final DownloadableContentService downloadableContentService;
+    private final PublishedConsentNoticeService publishedConsentNoticeService;
+    private final ConsentSyncService consentSyncService;
+    private final ConsentWithdrawalSyncService consentWithdrawalSyncService;
 
     @Autowired
     public SyncController(Environment environment, IndividualService individualService, EncounterService encounterService,
@@ -157,7 +163,9 @@ public class SyncController {
                           CalendarService calendarService, CalendarDateMarkerService calendarDateMarkerService,
                           AttendanceTypeService attendanceTypeService, SessionService sessionService,
                           AttendanceRecordService attendanceRecordService,
-                          DownloadableContentService downloadableContentService) {
+                          DownloadableContentService downloadableContentService,
+                          PublishedConsentNoticeService publishedConsentNoticeService,
+                          ConsentSyncService consentSyncService, ConsentWithdrawalSyncService consentWithdrawalSyncService) {
         this.environment = environment;
         this.individualService = individualService;
         this.encounterService = encounterService;
@@ -231,6 +239,9 @@ public class SyncController {
         this.sessionService = sessionService;
         this.attendanceRecordService = attendanceRecordService;
         this.downloadableContentService = downloadableContentService;
+        this.publishedConsentNoticeService = publishedConsentNoticeService;
+        this.consentSyncService = consentSyncService;
+        this.consentWithdrawalSyncService = consentWithdrawalSyncService;
         this.logger = LoggerFactory.getLogger(this.getClass());
     }
 
@@ -265,6 +276,8 @@ public class SyncController {
         scopeAwareServiceMap.put(CalendarDateMarker, calendarDateMarkerService);
         scopeAwareServiceMap.put(Session, sessionService);
         scopeAwareServiceMap.put(AttendanceRecord, attendanceRecordService);
+        scopeAwareServiceMap.put(Consent, consentSyncService);
+        scopeAwareServiceMap.put(ConsentWithdrawal, consentWithdrawalSyncService);
     }
 
     private void populateEntityNameToTableMap() {
@@ -319,6 +332,7 @@ public class SyncController {
         nonScopeAwareServiceMap.put(UserSubjectAssignment, userSubjectAssignmentService);
         nonScopeAwareServiceMap.put(AttendanceType, attendanceTypeService);
         nonScopeAwareServiceMap.put(DownloadableContent, downloadableContentService);
+        nonScopeAwareServiceMap.put(PublishedConsentNotice, publishedConsentNoticeService);
     }
 
     private void populateDeviceAwareServiceMap() {

@@ -10,6 +10,10 @@ DELETE FROM individual_relationship
 WHERE organisation_id = :orgId AND organisation_id > 1;
 DELETE FROM encounter
 WHERE organisation_id = :orgId AND organisation_id > 1;
+DELETE FROM consent_withdrawal
+WHERE organisation_id = :orgId AND organisation_id > 1;
+DELETE FROM consent
+WHERE organisation_id = :orgId AND organisation_id > 1;
 DELETE FROM individual
 WHERE organisation_id = :orgId AND organisation_id > 1;
 DELETE FROM users

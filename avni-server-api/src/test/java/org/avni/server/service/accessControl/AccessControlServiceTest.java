@@ -91,4 +91,30 @@ public class AccessControlServiceTest {
 
         verify(userRepository).hasPrivilege(PrivilegeType.EditApproval.name(), 1L);
     }
+
+    @Test
+    public void adminCanEditConsentNoticeWithoutAGrant() {
+        AccessControlService accessControlService = new AccessControlService(userRepository, null, null, null, privilegeRepository, null, null, null);
+        User user = new UserBuilder().id(1L).isAdmin(true).build();
+        when(privilegeRepository.isAllowedForAdmin(PrivilegeType.EditConsentNotice)).thenReturn(true);
+        accessControlService.checkPrivilege(user, PrivilegeType.EditConsentNotice);
+    }
+
+    @Test
+    public void aUserGroupWithAllPrivilegesCanEditConsentNoticeWithoutAGrant() {
+        AccessControlService accessControlService = new AccessControlService(userRepository, null, null, null, privilegeRepository, null, null, null);
+        User user = new UserBuilder().id(2L).isAdmin(false).build();
+        when(userRepository.hasAllPrivileges(2L)).thenReturn(true);
+        accessControlService.checkPrivilege(user, PrivilegeType.EditConsentNotice);
+    }
+
+    @Test
+    public void anOrdinaryUserWithoutTheGrantIsRefusedConsentNoticeEditing() {
+        AccessControlService accessControlService = new AccessControlService(userRepository, null, null, null, privilegeRepository, null, null, null);
+        User user = new UserBuilder().id(1L).isAdmin(false).build();
+
+        assertThrows(AvniAccessException.class, () -> accessControlService.checkPrivilege(user, PrivilegeType.EditConsentNotice));
+
+        verify(userRepository).hasPrivilege(PrivilegeType.EditConsentNotice.name(), 1L);
+    }
 }

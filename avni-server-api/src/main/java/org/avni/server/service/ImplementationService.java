@@ -41,6 +41,10 @@ public class ImplementationService {
             throw new ValidationException("You cannot delete admin config data without deleting metadata");
         }
 
+        // The data protection contact is the organisation's own, not admin configuration: read it before the
+        // settings row is deleted, and put it back after the row is recreated.
+        Object dataProtectionContact = deleteAdminConfig ? organisationConfigService.getDataProtectionContact(organisation) : null;
+
         // Delete operations
         deleteTransactionalData(organisation);
         cleanupMediaContent(deleteMetadata);
@@ -49,6 +53,9 @@ public class ImplementationService {
 
         // Recreate operations
         recreateBasicAdminConfig(deleteAdminConfig);
+        if (deleteAdminConfig) {
+            organisationConfigService.restoreDataProtectionContact(organisation, dataProtectionContact);
+        }
         recreateBasicMetadata(deleteMetadata);
     }
 
