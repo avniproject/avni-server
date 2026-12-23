@@ -198,6 +198,38 @@ public class OrganisationConfigControllerIntegrationTest extends AbstractControl
         assertThat(storedConfig().getLastModifiedDateTime()).isEqualTo(before);
     }
 
+    // An organisation with no Eka settings cannot turn an ABDM switch on: the save fails with the reason, in a form the
+    // settings screen shows, and nothing in it is stored. It used to answer as a save that worked, with the switch still off.
+    @Test
+    public void turningAnAbdmSwitchOnWithNoEkaSettingsIsRefusedWithTheReasonAndSavesNothing() throws Exception {
+        for (String key : List.of("enableAbha", "enableAbdmRecordSharing")) {
+            for (org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request : List.of(
+                    org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/organisationConfig"),
+                    org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/organisationConfig"))) {
+                mockMvc.perform(request.contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"settings\": {\"" + key + "\": true, \"hideDateOfBirth\": true}}"))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.message", org.hamcrest.Matchers.containsString("no Eka settings")));
+            }
+        }
+
+        assertThat(storedConfig().getSettings()).doesNotContainKeys("enableAbha", "enableAbdmRecordSharing", "hideDateOfBirth");
+    }
+
+    // Screens that save one list send every setting back, so a switch that is on, and staying on, never stops their save.
+    @Test
+    public void aSwitchAlreadyOnDoesNotStopAnotherSettingBeingSaved() throws Exception {
+        OrganisationConfig config = storedConfig();
+        config.getSettings().put("enableAbha", true);
+        organisationConfigRepository.save(config);
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/organisationConfig")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"settings\": {\"enableAbha\": true, \"hideDateOfBirth\": true}}"))
+                .andExpect(status().isOk());
+
+        assertThat(storedConfig().getSettings()).containsEntry("enableAbha", true).containsEntry("hideDateOfBirth", true);
+    }
+
     private OrganisationConfig storedConfig() {
         return organisationConfigRepository.findByOrganisationId(UserContextHolder.getUserContext().getOrganisationId());
     }

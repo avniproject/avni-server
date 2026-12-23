@@ -11,6 +11,7 @@ import org.avni.server.importer.batch.sync.attributes.SyncAttributesJobListener;
 import org.avni.server.service.OrganisationConfigService;
 import org.avni.server.service.abdm.AbdmSwitchGuard;
 import org.avni.server.service.accessControl.AccessControlService;
+import org.avni.server.util.ReactAdminUtil;
 import org.avni.server.web.request.OrganisationConfigRequest;
 import org.avni.server.web.response.OrganisationConfigResponse;
 import org.joda.time.DateTime;
@@ -35,6 +36,7 @@ import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @RepositoryRestController
@@ -60,7 +62,8 @@ public class OrganisationConfigController implements RestControllerResourceProce
         accessControlService.checkPrivilege(PrivilegeType.EditOrganisationConfiguration);
         Organisation organisation = UserContextHolder.getUserContext().getOrganisation();
         OrganisationConfig stored = organisationConfigService.getOrganisationConfig(organisation);
-        abdmSwitchGuard.dropSwitchOnWhereUnavailable(request.getSettings(), stored == null ? null : stored.getSettings(), organisation.getId());
+        Optional<String> refusal = abdmSwitchGuard.refusal(request.getSettings(), stored == null ? null : stored.getSettings(), organisation.getId());
+        if (refusal.isPresent()) return ResponseEntity.badRequest().body(ReactAdminUtil.generateJsonError(refusal.get()));
         OrganisationConfig organisationConfig = organisationConfigService.saveOrganisationConfig(request, organisation);
         return new ResponseEntity<>(organisationConfig, HttpStatus.CREATED);
     }
@@ -74,8 +77,9 @@ public class OrganisationConfigController implements RestControllerResourceProce
         if (organisationConfig == null ) {
             return save(request);
         } else {
+            Optional<String> refusal = abdmSwitchGuard.refusal(request.getSettings(), organisationConfig.getSettings(), organisation.getId());
+            if (refusal.isPresent()) return ResponseEntity.badRequest().body(ReactAdminUtil.generateJsonError(refusal.get()));
             try {
-                abdmSwitchGuard.dropSwitchOnWhereUnavailable(request.getSettings(), organisationConfig.getSettings(), organisation.getId());
                 organisationConfigService.updateOrganisationConfig(request, organisationConfig);
                 return new ResponseEntity<>(organisationConfig, HttpStatus.OK);
             } catch(Exception e) {

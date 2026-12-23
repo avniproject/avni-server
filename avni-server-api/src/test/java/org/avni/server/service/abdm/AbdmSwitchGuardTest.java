@@ -7,6 +7,9 @@ import org.avni.server.domain.extenalSystem.SystemName;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.List;
+import java.util.Optional;
+
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
@@ -29,47 +32,40 @@ public class AbdmSwitchGuardTest {
     }
 
     @Test
-    public void withNoEkaSettingsASwitchTurnedOnIsDroppedAndTheRestOfTheRequestKept() {
-        JsonObject incoming = new JsonObject().with("enableAbha", true).with("enableAbdmRecordSharing", true).with("enableComments", true);
-        guard.dropSwitchOnWhereUnavailable(incoming, new JsonObject(), ORG);
-        assertFalse(incoming.containsKey("enableAbha"));
-        assertFalse(incoming.containsKey("enableAbdmRecordSharing"));
-        assertEquals(true, incoming.get("enableComments"));
+    public void withNoEkaSettingsTurningASwitchOnIsRefusedWithTheReason() {
+        for (String key : List.of("enableAbha", "enableAbdmRecordSharing")) {
+            JsonObject incoming = new JsonObject().with(key, true).with("enableComments", true);
+            assertEquals(key, Optional.of(AbdmSwitchGuard.NO_EKA_SETTINGS), guard.refusal(incoming, new JsonObject(), ORG));
+            assertEquals("the request is left as it came", new JsonObject().with(key, true).with("enableComments", true), incoming);
+        }
         assertFalse(guard.available(ORG));
     }
 
     @Test
     public void voidedEkaSettingsCountAsNone() {
         ekaSettings(true);
-        JsonObject incoming = new JsonObject().with("enableAbha", true);
-        guard.dropSwitchOnWhereUnavailable(incoming, null, ORG);
-        assertFalse(incoming.containsKey("enableAbha"));
+        assertTrue(guard.refusal(new JsonObject().with("enableAbha", true), null, ORG).isPresent());
     }
 
     @Test
     public void withEkaSettingsTheSwitchesAreTaken() {
         ekaSettings(false);
         JsonObject incoming = new JsonObject().with("enableAbha", true).with("enableAbdmRecordSharing", true);
-        guard.dropSwitchOnWhereUnavailable(incoming, new JsonObject(), ORG);
-        assertEquals(true, incoming.get("enableAbha"));
-        assertEquals(true, incoming.get("enableAbdmRecordSharing"));
+        assertEquals(Optional.empty(), guard.refusal(incoming, new JsonObject(), ORG));
         assertTrue(guard.available(ORG));
     }
 
     @Test
     public void switchingOffAndASwitchAlreadyOnAreTakenWithoutEkaSettings() {
-        JsonObject off = new JsonObject().with("enableAbha", false);
-        guard.dropSwitchOnWhereUnavailable(off, new JsonObject().with("enableAbha", true), ORG);
-        assertEquals(false, off.get("enableAbha"));
-        JsonObject stillOn = new JsonObject().with("enableAbha", true);
-        guard.dropSwitchOnWhereUnavailable(stillOn, new JsonObject().with("enableAbha", true), ORG);
-        assertEquals(true, stillOn.get("enableAbha"));
+        JsonObject on = new JsonObject().with("enableAbha", true);
+        assertEquals(Optional.empty(), guard.refusal(new JsonObject().with("enableAbha", false), on, ORG));
+        assertEquals(Optional.empty(), guard.refusal(new JsonObject().with("enableAbha", true).with("enableComments", true), on, ORG));
     }
 
     @Test
     public void aRequestThatTouchesNoSwitchReadsNoEkaSettings() {
-        guard.dropSwitchOnWhereUnavailable(new JsonObject().with("enableComments", true), new JsonObject(), ORG);
-        guard.dropSwitchOnWhereUnavailable(null, null, ORG);
+        assertEquals(Optional.empty(), guard.refusal(new JsonObject().with("enableComments", true), new JsonObject(), ORG));
+        assertEquals(Optional.empty(), guard.refusal(null, null, ORG));
         verifyNoInteractions(repository);
     }
 }
