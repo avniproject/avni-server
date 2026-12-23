@@ -17,7 +17,7 @@ plugins {
     id 'java'
 }
 
-ext['tomcat.version'] = '10.1.61'
+ext['tomcat.version'] = '10.1.62'
 
 apply plugin: 'java'
 apply plugin: 'org.springframework.boot'
