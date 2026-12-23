@@ -26,13 +26,13 @@ public record NoticeSnapshot(String templateSetUuid,
                                   Set<String> orgDataItemUuids,
                                   Set<String> tagCodes,
                                   Set<String> links,
-                                  Map<String, String> translations) {
+                                  Map<String, Object> translations) {
     }
 
     public record RecipientSnapshot(String uuid,
                                     String typeCode,
                                     List<String> names,
                                     Set<String> purposeUuids,
-                                    Map<String, String> translations) {
+                                    Map<String, Object> translations) {
     }
 }
