@@ -211,6 +211,47 @@ public class FhirBundleBuilderTest {
         assertFalse(AbdmJson.write(bundle).contains("900000000"));
     }
 
+    private static String pdfOf(JsonNode bundle) {
+        return new String(java.util.Base64.getDecoder().decode(resources(bundle, "DocumentReference").get(0)
+                .at("/content/0/attachment/data").asText()), StandardCharsets.ISO_8859_1);
+    }
+
+    // Avni keeps a Date answer of 1 September as 2026-08-31T18:30:00.000Z: printed raw, a doctor reads the day before.
+    @Test
+    public void thePdfPrintsDateAnswersAsTheirDayInIndia() {
+        String pdf = pdfOf(builder().build(doc(null, null,
+                new CareContextDocument.Item("LMP", "Date", "2026-08-31T18:30:00.000Z", null),
+                new CareContextDocument.Item("Next visit", "Date", new LocalDate(2026, 11, 5), null),
+                new CareContextDocument.Item("Last dose", "DateTime", "2026-10-19T20:15:00.000Z", null),
+                new CareContextDocument.Item("Onset", "Date", "last week", null))));
+
+        assertTrue(pdf, pdf.contains("(LMP: 1 Sep 2026)"));
+        assertTrue(pdf, pdf.contains("(Next visit: 5 Nov 2026)"));
+        assertTrue(pdf, pdf.contains("(Last dose: 20 Oct 2026, 01:45 IST)"));
+        assertTrue("a date that cannot be read prints as it is", pdf.contains("(Onset: last week)"));
+    }
+
+    // "Nil Known" is a doctor's word that there is nothing to find. Avni never knows that of a visit.
+    @Test
+    public void aVisitWhoseEveryAnswerIsWithheldSaysSo_neverThatNothingIsKnown() {
+        ObjectNode bundle = builder().build(doc(null, null,
+                new CareContextDocument.Item("Photo", "Image", "a.jpg", null),
+                new CareContextDocument.Item("Members", "QuestionGroup", Collections.singletonMap("a", "b"), null)));
+
+        JsonNode reason = bundle.at("/entry/0/resource/section/0/emptyReason/coding/0");
+        assertEquals("withheld", reason.get("code").asText());
+        assertEquals("Information Withheld", reason.get("display").asText());
+        assertTrue(pdfOf(bundle).contains("(This visit has answers that are not shared in this record.)"));
+    }
+
+    @Test
+    public void aVisitWithNoAnswersSaysTheyAreUnavailable_neverThatNothingIsKnown() {
+        ObjectNode bundle = builder().build(doc(null, null));
+
+        assertEquals("unavailable", bundle.at("/entry/0/resource/section/0/emptyReason/coding/0/code").asText());
+        assertFalse(pdfOf(bundle).contains("not shared in this record"));
+    }
+
     // NRCES tells the two apart by type code (ndhm-identifier-type-code HIN = the number, ABHA = the address) and publishes
     // no system for the address; NRCES's own samples carry the number as MR under healthid.ndhm.gov.in, so the number
     // carries both codes (abdm-docs shared.fhir.abha-identifiers).
@@ -265,6 +306,7 @@ public class FhirBundleBuilderTest {
         assertTrue(pdf.startsWith("%PDF-"));
         assertTrue(pdf.contains("Systolic blood pressure: 130 mmHg"));
         assertTrue("dashes print as a hyphen, not '?'", pdf.contains("(Hypertension Screening - Test Health Centre)"));
+        assertTrue("the visit's date and time read as they were in India", pdf.contains("(Date: 20 Oct 2026, 10:15 IST)"));
         boolean listed = false;
         for (JsonNode section : bundle.at("/entry/0/resource/section")) {
             for (JsonNode ref : section.path("entry")) {

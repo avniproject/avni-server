@@ -11,6 +11,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -25,11 +27,15 @@ public class FhirBundleBuilder {
     static final String NRCES = "https://nrces.in/ndhm/fhir/r4/StructureDefinition/";
     static final String SNOMED = "http://snomed.info/sct";
     static final String V2_0203 = "http://terminology.hl7.org/CodeSystem/v2-0203";
+    static final String LIST_EMPTY_REASON = "http://terminology.hl7.org/CodeSystem/list-empty-reason";
     static final String ABHA_SYSTEM = "https://healthid.ndhm.gov.in";
     static final String FACILITY_SYSTEM = "https://facility.ndhm.gov.in";
     // NRCES tells an ABHA number (HIN) from an ABHA address (ABHA) by this type code; it publishes no system for either.
     static final String NDHM_IDENTIFIER_TYPE = "https://nrces.in/ndhm/fhir/r4/CodeSystem/ndhm-identifier-type-code";
     private static final ZoneId AVNI_DATE_ZONE = ZoneId.of("Asia/Kolkata");
+    // The PDF is read by people, so its dates and times are India's, as Avni shows them.
+    private static final DateTimeFormatter PDF_DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter PDF_DATE_TIME = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm 'IST'", Locale.ENGLISH).withZone(AVNI_DATE_ZONE);
     // Media, references to other records, nested groups, phone numbers and identifiers (Id) are not shared.
     private static final Set<String> NOT_SHARED = Set.of("Image", "ImageV2", "Video", "Audio", "File", "Subject", "Location", "Id",
             "QuestionGroup", "Encounter", "GroupAffiliation", "PhoneNumber");
@@ -51,8 +57,10 @@ public class FhirBundleBuilder {
     }
 
     public ObjectNode build(CareContextDocument d) {
-        String now = AbdmTime.format(clock.instant());
-        String visitTime = d.encounterDateTime() == null ? now : AbdmTime.format(d.encounterDateTime());
+        Instant built = clock.instant();
+        String now = AbdmTime.format(built);
+        Instant visit = d.encounterDateTime() == null ? built : d.encounterDateTime();
+        String visitTime = AbdmTime.format(visit);
 
         String bundleId = idSupplier.get();
         String compositionId = idSupplier.get();
@@ -88,13 +96,13 @@ public class FhirBundleBuilder {
         entries.add(entry(organisation(d, organisationId)));
         entries.add(entry(encounter(d, encounterId, patientId, visitTime)));
         observations.forEach(o -> entries.add(entry(o)));
-        entries.add(entry(document(d, documentId, patientId, visitTime)));
+        entries.add(entry(document(d, documentId, patientId, visit, observations.isEmpty())));
         return bundle;
     }
 
     // The visit as a PDF, NHA's simple form ("a simple bundle wraps a PDF ... as an attachment"), beside the structured
     // record, as NRCES's OPConsultation samples carry one.
-    private ObjectNode document(CareContextDocument d, String id, String patientId, String visitTime) {
+    private ObjectNode document(CareContextDocument d, String id, String patientId, Instant visit, boolean nothingShared) {
         ObjectNode r = resource("DocumentReference", id, "DocumentReference");
         r.put("status", "current");
         r.put("docStatus", "final");
@@ -103,26 +111,45 @@ public class FhirBundleBuilder {
         ObjectNode attachment = r.putArray("content").addObject().putObject("attachment");
         attachment.put("contentType", "application/pdf");
         attachment.put("language", "en-IN");
-        attachment.put("data", Base64.getEncoder().encodeToString(SimplePdf.of(title(d), pdfLines(d, visitTime))));
+        attachment.put("data", Base64.getEncoder().encodeToString(SimplePdf.of(title(d), pdfLines(d, visit, nothingShared))));
         attachment.put("title", title(d));
-        attachment.put("creation", visitTime);
+        attachment.put("creation", AbdmTime.format(visit));
         return r;
     }
 
-    private static List<String> pdfLines(CareContextDocument d, String visitTime) {
+    private static List<String> pdfLines(CareContextDocument d, Instant visit, boolean nothingShared) {
         List<String> lines = new ArrayList<>();
         if (hasText(d.patientName())) lines.add("Patient: " + d.patientName());
         if (hasText(d.hipName())) lines.add("Facility: " + d.hipName());
         lines.add("Seen by: " + practitionerName(d));
-        lines.add("Date: " + visitTime);
+        lines.add("Date: " + PDF_DATE_TIME.format(visit));
         lines.add("");
         for (CareContextDocument.Item item : Optional.ofNullable(d.items()).orElse(List.of())) {
             if (item == null || !hasText(item.name()) || item.value() == null) continue;
-            if (NOT_SHARED.contains(item.dataType() == null ? "Text" : item.dataType())) continue;
-            String value = item.value() instanceof Collection<?> c ? join(c) : item.value().toString();
-            lines.add(item.name() + ": " + value + (hasText(item.unit()) ? " " + item.unit() : ""));
+            if (withheld(item)) continue;
+            lines.add(item.name() + ": " + pdfValue(item) + (hasText(item.unit()) ? " " + item.unit() : ""));
         }
+        if (nothingShared && hasWithheld(d)) lines.add("This visit has answers that are not shared in this record.");
         return lines;
+    }
+
+    private static String pdfValue(CareContextDocument.Item item) {
+        if ("Date".equals(item.dataType())) {
+            LocalDate day = day(item.value());
+            if (day != null) return PDF_DATE.format(day);
+        } else if ("DateTime".equals(item.dataType())) {
+            Instant instant = instant(item.value());
+            if (instant != null) return PDF_DATE_TIME.format(instant);
+        }
+        return item.value() instanceof Collection<?> c ? join(c) : item.value().toString();
+    }
+
+    private static boolean withheld(CareContextDocument.Item item) {
+        return NOT_SHARED.contains(item.dataType() == null ? "Text" : item.dataType());
+    }
+
+    private static boolean hasWithheld(CareContextDocument d) {
+        return Optional.ofNullable(d.items()).orElse(List.of()).stream().anyMatch(i -> i != null && i.value() != null && withheld(i));
     }
 
     private ObjectNode composition(CareContextDocument d, String id, String patientId, String practitionerId, String organisationId,
@@ -142,7 +169,9 @@ public class FhirBundleBuilder {
         // coding: every answer goes under one physical-examination section, whatever the form asked.
         section.set("code", codeable(SNOMED, "425044008", "Physical exam section"));
         if (observations.isEmpty()) {
-            section.set("emptyReason", codeable("http://terminology.hl7.org/CodeSystem/list-empty-reason", "nilknown", "Nil Known"));
+            // Never "nilknown": that says a doctor looked and there is nothing to report.
+            section.set("emptyReason", hasWithheld(d) ? codeable(LIST_EMPTY_REASON, "withheld", "Information Withheld")
+                    : codeable(LIST_EMPTY_REASON, "unavailable", "Unavailable"));
         } else {
             ArrayNode refs = section.putArray("entry");
             observations.forEach(o -> refs.add(reference(o.get("id").asText(), null)));
@@ -200,8 +229,8 @@ public class FhirBundleBuilder {
     // Null when the answer is not shared or has no usable value.
     private ObjectNode observation(CareContextDocument.Item item, String patientId, String encounterId, String visitTime) {
         if (item == null || !hasText(item.name()) || item.value() == null) return null;
+        if (withheld(item)) return null;
         String dataType = item.dataType() == null ? "Text" : item.dataType();
-        if (NOT_SHARED.contains(dataType)) return null; // media not shared
 
         ObjectNode value = AbdmJson.obj();
         boolean hasValue = switch (dataType) {
@@ -269,34 +298,38 @@ public class FhirBundleBuilder {
         return true;
     }
 
-    private static boolean putDate(ObjectNode target, Object value) {
-        String date = null;
-        if (value instanceof org.joda.time.LocalDate jl) date = jl.toString("yyyy-MM-dd");
-        else if (value instanceof LocalDate l) date = l.toString();
-        else if (value instanceof org.joda.time.DateTime jdt) date = Instant.ofEpochMilli(jdt.getMillis()).atZone(AVNI_DATE_ZONE).toLocalDate().toString();
-        else if (value instanceof Instant i) date = i.atZone(AVNI_DATE_ZONE).toLocalDate().toString();
-        else if (value instanceof Date dt) date = dt.toInstant().atZone(AVNI_DATE_ZONE).toLocalDate().toString();
-        else if (value instanceof String s) {
-            String trimmed = s.trim();
-            if (trimmed.matches("\\d{4}-\\d{2}-\\d{2}")) {
-                date = trimmed;
-            } else {
-                // Avni keeps a Date answer as an instant; its calendar day is the day in India (as DateTimeUtil.toDateString).
-                Instant instant = AbdmTime.parse(trimmed);
-                if (instant != null) date = instant.atZone(AVNI_DATE_ZONE).toLocalDate().toString();
+    // A Date answer's calendar day; null when it cannot be read as one. Avni keeps the answer as an instant, and its day is
+    // the day in India (as DateTimeUtil.toDateString).
+    private static LocalDate day(Object value) {
+        if (value instanceof org.joda.time.LocalDate jl) return LocalDate.of(jl.getYear(), jl.getMonthOfYear(), jl.getDayOfMonth());
+        if (value instanceof LocalDate l) return l;
+        if (value instanceof String s && s.trim().matches("\\d{4}-\\d{2}-\\d{2}")) {
+            try {
+                return LocalDate.parse(s.trim());
+            } catch (DateTimeParseException e) {
+                return null;
             }
         }
-        if (date == null) return putString(target, value);
-        target.put("valueDateTime", date);
+        Instant instant = instant(value);
+        return instant == null ? null : instant.atZone(AVNI_DATE_ZONE).toLocalDate();
+    }
+
+    private static Instant instant(Object value) {
+        if (value instanceof Instant i) return i;
+        if (value instanceof org.joda.time.DateTime jdt) return Instant.ofEpochMilli(jdt.getMillis());
+        if (value instanceof Date dt) return dt.toInstant();
+        return value instanceof String s ? AbdmTime.parse(s.trim()) : null;
+    }
+
+    private static boolean putDate(ObjectNode target, Object value) {
+        LocalDate day = day(value);
+        if (day == null) return putString(target, value);
+        target.put("valueDateTime", day.toString());
         return true;
     }
 
     private static boolean putDateTime(ObjectNode target, Object value) {
-        Instant instant = null;
-        if (value instanceof Instant i) instant = i;
-        else if (value instanceof org.joda.time.DateTime jdt) instant = Instant.ofEpochMilli(jdt.getMillis());
-        else if (value instanceof Date dt) instant = dt.toInstant();
-        else if (value instanceof String s) instant = AbdmTime.parse(s.trim());
+        Instant instant = instant(value);
         if (instant == null) return putString(target, value);
         target.put("valueDateTime", AbdmTime.format(instant));
         return true;
