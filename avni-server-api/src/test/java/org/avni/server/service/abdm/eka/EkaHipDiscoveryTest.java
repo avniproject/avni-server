@@ -89,6 +89,31 @@ public class EkaHipDiscoveryTest {
         assertFalse(reply.toString(), reply.has("error"));
     }
 
+    // A visit voided or cancelled after its care context was made: picking it would refuse the patient's whole choice.
+    @Test
+    public void aVisitRemovedInAvniIsNotOffered() {
+        when(store.findCareContexts(7, HIP_ID)).thenReturn(List.of(row("enc-2", "PENDING"), row("enc-removed", "FAILED_FINAL")));
+        when(store.findSubjectsByAbhaAddress("asha.devi@sbx", "@sbx")).thenReturn(List.of(new AbdmHipStore.Subject(7, "subject-1", "Asha Devi")));
+
+        discovery.discover(discoverEvent());
+
+        JsonNode offered = sent(ON_DISCOVER).at("/patients/0/care_contexts");
+        assertEquals(1, offered.size());
+        assertEquals("enc-2", offered.at("/0/ref_num").asText());
+    }
+
+    @Test
+    public void aPatientWhoseOnlyUnlinkedVisitWasRemovedIsOfferedNone() {
+        when(store.findCareContexts(7, HIP_ID)).thenReturn(List.of(row("enc-1", "LINKED"), row("enc-2", "LINKED"), row("enc-removed", "FAILED_FINAL")));
+        when(store.findSubjectsByAbhaAddress("asha.devi@sbx", "@sbx")).thenReturn(List.of(new AbdmHipStore.Subject(7, "subject-1", "Asha Devi")));
+
+        discovery.discover(discoverEvent());
+
+        JsonNode reply = sent(ON_DISCOVER);
+        assertEquals(0, reply.path("patients").size());
+        assertEquals("No visits left to link at this facility", reply.at("/error/message").asText());
+    }
+
     @Test
     public void twoPatientsMatchingAreNeverGuessedBetween() {
         when(store.findSubjectsByAbhaAddress("asha.devi@sbx", "@sbx")).thenReturn(List.of(new AbdmHipStore.Subject(7, "subject-1", "Asha Devi"),

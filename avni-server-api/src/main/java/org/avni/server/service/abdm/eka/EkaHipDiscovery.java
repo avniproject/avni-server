@@ -101,8 +101,10 @@ public class EkaHipDiscovery {
             List<AbdmHipLinkingService.Visit> here = AbdmHipLinkingService.visitsByHip(p, orgSettings, store).getOrDefault(hipId, List.of());
             store.ensureCareContexts(p.individualId(), hipId, p.uuid(), AbdmHipLinkingService.HI_TYPE,
                     here.stream().map(v -> new AbdmHipStore.NewCareContext(v.reference(), v.display())).toList());
+            // Only visits still there: one voided or cancelled since keeps its care context, and linkInit would refuse it.
+            Set<String> live = here.stream().map(AbdmHipLinkingService.Visit::reference).collect(Collectors.toSet());
             List<AbdmHipStore.CareContext> unlinked = store.findCareContexts(p.individualId(), hipId).stream()
-                    .filter(c -> !AbdmHipLinkingService.LINKED.equals(c.status()))
+                    .filter(c -> live.contains(c.reference()) && !AbdmHipLinkingService.LINKED.equals(c.status()))
                     .collect(Collectors.toList());
             if (unlinked.isEmpty()) {
                 reply.set("error", error(REFUSED, "No visits left to link at this facility"));
