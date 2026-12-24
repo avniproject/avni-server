@@ -246,9 +246,13 @@ $body$ LANGUAGE plpgsql;
 -- Organisation logins get read and write, never TRIGGER or TRUNCATE: a trigger they attach runs as whoever
 -- writes to the table (openchs), and TRUNCATE ignores row level security. The two account tables are
 -- read-only for them, since a row in account_admin makes a user an Avni super admin.
+-- Only the table's own sequences: a login gets every existing sequence once, from create_db_user, and granting
+-- all of them on every call took hours across all logins (V1_424_1).
 CREATE OR REPLACE FUNCTION grant_all_on_table(rolename text, tablename text)
     RETURNS text AS
 $body$
+DECLARE
+    sequences text;
 BEGIN
     EXECUTE (SELECT 'GRANT SELECT, INSERT, UPDATE, DELETE, REFERENCES ON TABLE '
                         || tablename
@@ -261,7 +265,24 @@ BEGIN
                         || ' TO ' || quote_ident(rolename));
 
     -- USAGE and SELECT number new records; UPDATE would let the login reset a counter every organisation shares.
-    EXECUTE 'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ' || quote_ident(rolename) || '';
+    SELECT string_agg(seq::regclass::text, ', ')
+    INTO sequences
+    FROM (SELECT d.objid AS seq
+          FROM pg_depend d
+          WHERE d.classid = 'pg_class'::regclass
+            AND d.refclassid = 'pg_class'::regclass
+            AND d.refobjid = tablename::regclass
+            AND d.deptype IN ('a', 'i')
+          UNION
+          SELECT d.refobjid
+          FROM pg_attrdef ad
+                   JOIN pg_depend d ON d.classid = 'pg_attrdef'::regclass AND d.objid = ad.oid
+                                       AND d.refclassid = 'pg_class'::regclass
+          WHERE ad.adrelid = tablename::regclass) owned
+             JOIN pg_class s ON s.oid = owned.seq AND s.relkind = 'S';
+    IF sequences IS NOT NULL THEN
+        EXECUTE 'GRANT USAGE, SELECT ON SEQUENCE ' || sequences || ' TO ' || quote_ident(rolename);
+    END IF;
     RETURN 'ALL PERMISSIONS GRANTED TO ' || quote_ident(rolename);
 END;
 $body$ LANGUAGE plpgsql;

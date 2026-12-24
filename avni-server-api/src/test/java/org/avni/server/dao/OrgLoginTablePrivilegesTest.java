@@ -253,6 +253,48 @@ public class OrgLoginTablePrivilegesTest extends AbstractControllerIntegrationTe
         });
     }
 
+    private static final String OWN_SEQUENCES_MIGRATION = "db/migration/V1_424_1__grant_org_logins_only_a_new_tables_own_sequences.sql";
+
+    /**
+     * grant_all_on_table runs once per organisation login for every new table, so it grants only that table's own
+     * sequences. Granting every sequence in public each time took over eight seconds per login on staging, which
+     * stalled V1_425 for hours. A login gets every existing sequence once, from create_db_user.
+     */
+    @Test
+    public void grantAllOnTableGrantsOnlyTheTablesOwnSequences() throws Exception {
+        String migration = new String(new ClassPathResource(OWN_SEQUENCES_MIGRATION).getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        inRolledBackTransaction(statement -> {
+            statement.execute("select create_db_user('" + NEW_ROLE + "', 'password')");
+            statement.execute("create sequence public.probe_unrelated_seq");
+            statement.execute("create sequence public.probe_default_seq");
+            statement.execute("create table public.probe_serial (id serial primary key, number int default nextval('public.probe_default_seq'))");
+            statement.execute("create table public.probe_identity (id int generated always as identity primary key)");
+            statement.execute("create table public.probe_no_sequence (uuid text primary key)");
+
+            for (String helper : new String[]{"as R__Functions defines it", "as V1_424_1 defines it"}) {
+                if (helper.endsWith("V1_424_1 defines it")) statement.execute(migration);
+                statement.execute("revoke all on sequence public.probe_serial_id_seq, public.probe_default_seq," +
+                        " public.probe_identity_id_seq, public.probe_unrelated_seq from " + NEW_ROLE);
+                statement.execute("select grant_all_on_table('" + NEW_ROLE + "', 'probe_serial')");
+                statement.execute("select grant_all_on_table('" + NEW_ROLE + "', 'probe_identity')");
+                statement.execute("select grant_all_on_table('" + NEW_ROLE + "', 'probe_no_sequence')");
+
+                for (String sequence : new String[]{"public.probe_serial_id_seq", "public.probe_default_seq", "public.probe_identity_id_seq"}) {
+                    assertTrue(helper + ": " + NEW_ROLE + " must get USAGE on " + sequence, sequencePrivilege(statement, NEW_ROLE, sequence, "USAGE"));
+                    assertTrue(helper + ": " + NEW_ROLE + " must get SELECT on " + sequence, sequencePrivilege(statement, NEW_ROLE, sequence, "SELECT"));
+                    assertFalse(helper + ": " + NEW_ROLE + " must not get UPDATE on " + sequence, sequencePrivilege(statement, NEW_ROLE, sequence, "UPDATE"));
+                }
+                assertFalse(helper + ": a table's grant must not reach a sequence the table does not use",
+                        sequencePrivilege(statement, NEW_ROLE, "public.probe_unrelated_seq", "USAGE"));
+                assertTrue(helper + ": " + NEW_ROLE + " must write probe_serial", privilege(statement, NEW_ROLE, "public.probe_serial", "INSERT"));
+                assertFalse(helper + ": " + NEW_ROLE + " must not hold TRIGGER on probe_serial", privilege(statement, NEW_ROLE, "public.probe_serial", "TRIGGER"));
+                assertSequencesNarrowed(statement, NEW_ROLE);
+                assertOrgLoginNarrowed(statement, NEW_ROLE);
+                assertConsentTemplateTablesReadOnly(statement, NEW_ROLE);
+            }
+        });
+    }
+
     private void assertConsentTemplateTablesReadOnly(Statement statement, String role) throws SQLException {
         for (String table : CONSENT_TEMPLATE_TABLES) {
             assertTrue(role + " must read " + table, privilege(statement, role, table, "SELECT"));
