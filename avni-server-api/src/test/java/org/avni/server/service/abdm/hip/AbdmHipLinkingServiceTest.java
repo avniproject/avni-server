@@ -140,6 +140,36 @@ public class AbdmHipLinkingServiceTest {
         assertEquals(null, visits.get(1).recorderHipId());
     }
 
+    // A scheduled visit's row is made by whoever saved the visit before it, often at another centre.
+    @Test
+    public void aScheduledVisitCarriesTheHipIdOfTheUserWhoDidIt_notOfTheOneWhoScheduledIt() {
+        Individual patient = individual();
+        patient.getEncounters().stream().filter(e -> e.getUuid().equals("enc-2")).forEach(e -> {
+            e.setCreatedBy(userAt("hip-1"));
+            e.setFilledBy(userAt("hip-2"));
+        });
+
+        assertEquals("hip-2", AbdmHipLinkingService.visits(patient).get(0).recorderHipId());
+    }
+
+    // The user who did it has no centre: it is not filed under the scheduler's, which had no part in it.
+    @Test
+    public void aVisitDoneByAUserWithNoHipIdCarriesNone_whoeverScheduledIt() {
+        Individual patient = individual();
+        patient.getEncounters().stream().filter(e -> e.getUuid().equals("enc-2")).forEach(e -> {
+            e.setCreatedBy(userAt("hip-1"));
+            e.setFilledBy(new org.avni.server.domain.User());
+        });
+
+        assertEquals(null, AbdmHipLinkingService.visits(patient).get(0).recorderHipId());
+    }
+
+    private static org.avni.server.domain.User userAt(String hipId) {
+        org.avni.server.domain.User user = new org.avni.server.domain.User();
+        user.setSettings(new org.avni.server.domain.JsonObject().with(org.avni.server.domain.UserSettings.ABHA_HIP_ID, hipId));
+        return user;
+    }
+
     // A centre's visits are counted under each of the organisation's HIP IDs, and a patient listed once.
     @Test
     public void thePatientListCountsVisitsLinkedUnderEveryHipIdOfTheOrganisation() {

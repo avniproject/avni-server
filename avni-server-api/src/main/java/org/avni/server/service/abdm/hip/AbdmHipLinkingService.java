@@ -145,9 +145,10 @@ public class AbdmHipLinkingService {
                 .collect(Collectors.toList());
     }
 
-    // The HIP ID in the settings of the user who recorded the visit; null when there is none.
+    // The HIP ID in the settings of the user who recorded the visit; null when there is none. That is whoever did it: a
+    // scheduled visit's row is created by whoever saved the visit before it, who may work at another centre.
     public static String recorderHipId(org.avni.server.domain.AbstractEncounter encounter) {
-        User recorder = encounter.getCreatedBy();
+        User recorder = encounter.getFilledBy() != null ? encounter.getFilledBy() : encounter.getCreatedBy();
         if (recorder == null || recorder.getSettings() == null) return null;
         Object hipId = recorder.getSettings().get(UserSettings.ABHA_HIP_ID);
         return hipId instanceof String text && !text.isBlank() ? text.trim() : null;

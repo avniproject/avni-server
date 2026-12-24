@@ -189,6 +189,17 @@ public class AbdmVisitQueueTest {
     }
 
     @Test
+    public void aScheduledVisitIsQueuedUnderTheHipIdOfTheUserWhoDidIt() {
+        Encounter visit = visit("enc-9", new DateTime(2026, 5, 2, 10, 0));
+        visit.setCreatedBy(userAt("hip-1"));
+        visit.setFilledBy(userAt("hip-2"));
+
+        new AbdmVisitQueue(AbdmTestSupport.settings(twoHips()), store, abhaLinks, verifiedRecords, bugsnag).queue(visit);
+
+        verify(store).queueCareContexts(eq(7L), eq("hip-2"), any(), any(), any());
+    }
+
+    @Test
     public void aVisitRecordedByAUserOfNoneOfTheOrganisationsHipIdsIsQueuedUnderItsFirst() {
         Encounter elsewhere = visit("enc-8", new DateTime(2026, 5, 2, 10, 0));
         elsewhere.setCreatedBy(userAt("someone-elses-hip"));
