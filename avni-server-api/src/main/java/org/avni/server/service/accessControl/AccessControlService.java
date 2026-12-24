@@ -15,8 +15,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -140,6 +142,16 @@ public class AccessControlService {
         if (!userRepository.hasSubjectPrivilege(privilegeType.name(), subjectType.getId(), contextUser.getId())) {
             throw AvniAccessException.createNoPrivilegeException(privilegeType, subjectTypeUUID, SubjectType.class);
         }
+    }
+
+    // The ids of the subject types the signed-in user has the privilege for, by the rule of checkSubjectPrivilege, so that a
+    // list narrowed to them and the check of one of its subjects agree.
+    public Set<Long> getSubjectTypeIdsWithPrivilege(PrivilegeType privilegeType) {
+        User user = UserContextHolder.getUser();
+        if (userExistsAndHasAllPrivileges(user)) {
+            return subjectTypeRepository.findAll().stream().map(CHSBaseEntity::getId).collect(Collectors.toSet());
+        }
+        return new HashSet<>(userRepository.getSubjectTypeIdsWithPrivilege(privilegeType.name(), user.getId()));
     }
 
     public void checkHasAnyOfSpecificSubjectPrivileges(User contextUser, List<PrivilegeType> privilegeTypes, @NotNull String subjectTypeUUID) {

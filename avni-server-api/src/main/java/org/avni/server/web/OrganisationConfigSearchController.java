@@ -3,6 +3,7 @@ package org.avni.server.web;
 import org.avni.server.framework.security.UserContextHolder;
 import org.avni.server.service.AddressLevelService;
 import org.avni.server.service.OrganisationConfigService;
+import org.avni.server.service.abdm.AbdmSwitchGuard;
 import org.avni.server.web.request.AddressLevelContract;
 import org.slf4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,9 +24,11 @@ public class OrganisationConfigSearchController {
     private final OrganisationConfigService organisationConfigService;
     private final Logger logger;
     private final AddressLevelService addressLevelService;
+    private final AbdmSwitchGuard abdmSwitchGuard;
 
     @Autowired
-    public OrganisationConfigSearchController(OrganisationConfigService organisationConfigService, AddressLevelService addressLevelService) {
+    public OrganisationConfigSearchController(OrganisationConfigService organisationConfigService, AddressLevelService addressLevelService, AbdmSwitchGuard abdmSwitchGuard) {
+        this.abdmSwitchGuard = abdmSwitchGuard;
         this.organisationConfigService = organisationConfigService;
         logger = LoggerFactory.getLogger(this.getClass());
         this.addressLevelService = addressLevelService;
@@ -36,7 +39,9 @@ public class OrganisationConfigSearchController {
     public ResponseEntity<LinkedHashMap<String, Object>> getOrganisationSearchConfig() {
         Long organisationId = UserContextHolder.getUserContext().getOrganisation().getId();
         try {
-            return new ResponseEntity<>(organisationConfigService.getOrganisationSettings(organisationId), HttpStatus.OK);
+            LinkedHashMap<String, Object> organisationSettings = organisationConfigService.getOrganisationSettings(organisationId);
+            organisationSettings.put("abdmAvailable", abdmSwitchGuard.available(organisationId));
+            return new ResponseEntity<>(organisationSettings, HttpStatus.OK);
         } catch (Exception e) {
             logger.error(e.getMessage(), e);
         }

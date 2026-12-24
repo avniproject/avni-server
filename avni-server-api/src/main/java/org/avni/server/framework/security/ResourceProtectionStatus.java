@@ -27,7 +27,10 @@ public class ResourceProtectionStatus {
             "/config",
             "/api/user/generateToken",
             "/open",
-            "/.well-known/**"
+            "/.well-known/**",
+            // Eka's webhook carries no Avni user; the organisation it names and that organisation's signing key check it
+            // instead (EkaWebhookController).
+            "/api/v3/eka/webhook/*"
     );
 
     public static boolean isProtected(HttpServletRequest request) {

@@ -14,10 +14,13 @@ import org.avni.server.domain.accessControl.Privilege;
 import org.avni.server.domain.accessControl.PrivilegeType;
 import org.avni.server.framework.security.UserContextHolder;
 import org.avni.server.service.NonScopeAwareService;
+import org.avni.server.service.OrganisationConfigService;
 import org.avni.server.util.CollectionUtil;
 import org.avni.server.web.request.GroupPrivilegeBundleContract;
 import org.avni.server.web.request.GroupPrivilegeContractWeb;
 import org.joda.time.DateTime;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
@@ -26,6 +29,7 @@ import java.util.stream.Collectors;
 
 @Service
 public class GroupPrivilegeService implements NonScopeAwareService {
+    private static final Logger logger = LoggerFactory.getLogger(GroupPrivilegeService.class);
     private final GroupRepository groupRepository;
     private final PrivilegeRepository privilegeRepository;
     private final SubjectTypeRepository subjectTypeRepository;
@@ -35,8 +39,9 @@ public class GroupPrivilegeService implements NonScopeAwareService {
     private final FormMappingRepository formMappingRepository;
     private final GroupPrivilegeRepository groupPrivilegeRepository;
     private final UserGroupRepository userGroupRepository;
+    private final OrganisationConfigService organisationConfigService;
 
-    public GroupPrivilegeService(GroupRepository groupRepository, PrivilegeRepository privilegeRepository, SubjectTypeRepository subjectTypeRepository, ProgramRepository programRepository, EncounterTypeRepository encounterTypeRepository, ChecklistDetailRepository checklistDetailRepository, FormMappingRepository formMappingRepository, GroupPrivilegeRepository groupPrivilegeRepository, UserGroupRepository userGroupRepository) {
+    public GroupPrivilegeService(GroupRepository groupRepository, PrivilegeRepository privilegeRepository, SubjectTypeRepository subjectTypeRepository, ProgramRepository programRepository, EncounterTypeRepository encounterTypeRepository, ChecklistDetailRepository checklistDetailRepository, FormMappingRepository formMappingRepository, GroupPrivilegeRepository groupPrivilegeRepository, UserGroupRepository userGroupRepository, OrganisationConfigService organisationConfigService) {
         this.groupRepository = groupRepository;
         this.privilegeRepository = privilegeRepository;
         this.subjectTypeRepository = subjectTypeRepository;
@@ -46,6 +51,7 @@ public class GroupPrivilegeService implements NonScopeAwareService {
         this.formMappingRepository = formMappingRepository;
         this.groupPrivilegeRepository = groupPrivilegeRepository;
         this.userGroupRepository = userGroupRepository;
+        this.organisationConfigService = organisationConfigService;
     }
 
     private boolean isGroupSubjectTypePrivilege(SubjectType subjectType, Privilege privilege) {
@@ -163,7 +169,10 @@ public class GroupPrivilegeService implements NonScopeAwareService {
             }
         });
 
+        // ABDM's privileges are offered only to an organisation with both ABDM switches on; a stored grant is not affected.
+        boolean abdmSwitchedOn = organisationConfigService.isAbdmSwitchedOn();
         privilegeList.stream().filter(privilege -> PrivilegeEntityType.NotMappedViaForms.contains(privilege.getEntityType()))
+                .filter(privilege -> abdmSwitchedOn || privilege.getEntityType() != PrivilegeEntityType.Abdm)
                 .forEach(nonFormMappedPrivilege -> {
                     GroupPrivilege groupPrivilege = new GroupPrivilege();
                     groupPrivilege.setGroup(group);
@@ -175,7 +184,9 @@ public class GroupPrivilegeService implements NonScopeAwareService {
         return allGroupPrivileges;
     }
 
-    public void savePrivilegesFromBundle(GroupPrivilegeBundleContract[] groupPrivilegeBundleContracts, Organisation organisation) {
+    // Returns, one line each, the grants skipped for naming a privilege this server has no row for.
+    public List<String> savePrivilegesFromBundle(GroupPrivilegeBundleContract[] groupPrivilegeBundleContracts, Organisation organisation) {
+        List<String> skipped = new ArrayList<>();
         List<GroupPrivilege> groupPrivileges = groupPrivilegeRepository.findByImplVersion(GroupPrivilege.IMPL_VERSION);
         Map<PrivilegeType, Privilege> privilegeMapByType = privilegeRepository.findAll().stream().collect(Collectors.toMap(Privilege::getType, Function.identity()));
         Map<String, Privilege> privilegeMapByTypeUUID = privilegeRepository.findAll().stream().collect(Collectors.toMap(Privilege::getUuid, Function.identity()));
@@ -185,12 +196,32 @@ public class GroupPrivilegeService implements NonScopeAwareService {
         List<ChecklistDetail> checklistDetails = checklistDetailRepository.findAll();
         List<Group> groups = groupRepository.findAll();
 
+        boolean abdmSwitchedOn = organisationConfigService.isAbdmSwitchedOn();
+
         Arrays.stream(groupPrivilegeBundleContracts).forEach(groupPrivilegeBundleContract -> {
             try {
                 Group targetedGroup = getGroup(groupPrivilegeBundleContract, organisation, groups);
                 Privilege bundleContractPrivilege = Objects.isNull(groupPrivilegeBundleContract.getPrivilegeType())
                         ? privilegeMapByTypeUUID.get(groupPrivilegeBundleContract.getPrivilegeUUID())
                         : privilegeMapByType.get(groupPrivilegeBundleContract.getPrivilegeType());
+                // A bundle from another server can name a privilege this one has no row for; the rest of the file still imports.
+                if (bundleContractPrivilege == null) {
+                    String skip = String.format("Privilege %s is not on this server; its grant to group %s is skipped",
+                            oneLine(Objects.isNull(groupPrivilegeBundleContract.getPrivilegeType())
+                                    ? groupPrivilegeBundleContract.getPrivilegeUUID() : groupPrivilegeBundleContract.getPrivilegeType().name()),
+                            oneLine(groupPrivilegeBundleContract.getGroupUUID()));
+                    logger.warn("groupPrivilege.json: {}", skip);
+                    skipped.add(skip);
+                    return;
+                }
+                // With ABDM off the User Groups screen hides these, so a grant stored now could not be seen or taken back. The
+                // uploader is not told: a bundle from an organisation with ABDM on names each of them for every group, and
+                // leaving them out here is what is wanted, not an error.
+                if (!abdmSwitchedOn && bundleContractPrivilege.getEntityType() == PrivilegeEntityType.Abdm) {
+                    logger.info("groupPrivilege.json: ABDM is off for this organisation; {} of group {} is left out",
+                            bundleContractPrivilege.getType().name(), oneLine(groupPrivilegeBundleContract.getGroupUUID()));
+                    return;
+                }
                 GroupPrivilege groupPrivilege = groupPrivileges.stream().filter(gp ->
                     Objects.equals(targetedGroup.getUuid(), gp.getGroupUuid())
                     // rely on type since bundleContractPrivilege uuid could be different across different installations
@@ -220,6 +251,12 @@ public class GroupPrivilegeService implements NonScopeAwareService {
                 throw new BulkItemSaveException(groupPrivilegeBundleContract, e);
             }
         });
+        return skipped;
+    }
+
+    // Bundle text, so a line break in it cannot start a line of its own in the log.
+    private static String oneLine(String text) {
+        return text == null ? null : text.replaceAll("[\\r\\n]", "");
     }
 
     private Group getGroup(GroupPrivilegeContractWeb request, Organisation organisation, List<Group> groups) {
