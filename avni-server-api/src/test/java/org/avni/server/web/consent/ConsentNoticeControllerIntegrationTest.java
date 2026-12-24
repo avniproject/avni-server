@@ -230,8 +230,12 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
                         org.avni.server.framework.security.UserContextHolder.clear();
                     }
                 });
-                Thread.sleep(1000);
+                long deadline = System.currentTimeMillis() + 10_000;
+                while (!second.isDone() && !aDraftWaitsForTheDraftLock() && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(10);
+                }
                 assertFalse("the second draft must wait for the first", second.isDone());
+                assertTrue("the second draft must be waiting on the draft lock", aDraftWaitsForTheDraftLock());
                 first.commit();
             }
         }
@@ -239,6 +243,10 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
         executor.shutdown();
         assertTrue(String.valueOf(refused.getCause()), refused.getCause() instanceof BadRequestError);
         assertTrue(refused.getCause().getMessage(), refused.getCause().getMessage().startsWith("A draft already exists for Person (version 1)"));
+    }
+
+    private boolean aDraftWaitsForTheDraftLock() {
+        return jdbcTemplate.queryForObject("select exists (select 1 from pg_locks where locktype = 'advisory' and not granted)", Boolean.class);
     }
 
     @Test
