@@ -504,7 +504,9 @@ public class EkaHiuServiceTest {
 
         service.requestConsent("shyam", null, null, null, null, REQUESTER, REGISTRATION);
 
-        verify(store).setConsentRequestId(5L, "abdm-A", "REQUESTED");
+        // Only the id: writing REQUESTED again here undid an approval that landed while Eka's list was being read.
+        verify(store).mapConsentRequestId(5L, "abdm-A");
+        verify(store, never()).setConsentRequestId(anyLong(), eq("abdm-A"), any());
         verify(store).setConsentRequestStatus("abdm-A", "GRANTED");
         verify(store).upsertArtefact("abdm-A", "artefact-1", "shyam@sbx", HIU_ID, "GRANTED");
         verify(store).claimParked(77L);

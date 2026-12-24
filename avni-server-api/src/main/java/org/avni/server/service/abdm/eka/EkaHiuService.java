@@ -241,7 +241,7 @@ public class EkaHiuService implements EkaHiuEvents {
             // when Eka's list already has it; otherwise consentUpdate maps it the same way when the first update comes.
             String abdmId = abdmIdOf(consentRequestId, patient, address);
             if (abdmId != null && !abdmId.equals(consentRequestId)) {
-                store.setConsentRequestId(rowId, abdmId, REQUESTED);
+                store.mapConsentRequestId(rowId, abdmId);
                 applyParked(abdmId, address, orgSettings.getHiuId());
             }
         }
