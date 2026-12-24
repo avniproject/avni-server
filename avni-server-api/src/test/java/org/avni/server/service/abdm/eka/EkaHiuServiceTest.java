@@ -945,6 +945,71 @@ public class EkaHiuServiceTest {
         verify(bugsnag, times(2)).notify(any(IllegalStateException.class));
     }
 
+    // Eka sends each push once. A fault that may pass must not turn its record into one that is never asked for again.
+    @Test
+    public void aRecordEkaCouldNotGiveForNowIsThrownForTheInboxToTryAgain_andTheRestIsKept() {
+        FideliusKeyMaterial hip = crypto.generateKeyMaterial();
+        String content = crypto.encrypt(BUNDLE, hip.privateKeyBase64(), hip.nonceBase64(), ours.publicKeyX509Base64(), ours.nonceBase64());
+        knownArtefactAndNewFlow();
+        EkaCallException down = new EkaCallException(503, null, "Eka GET refused with HTTP 503");
+        when(eka.get(any(), any())).thenThrow(down);
+        ObjectNode event = push("", null, hip.publicKeyX509Base64(), hip.nonceBase64());
+        ObjectNode second = ((ArrayNode) event.at("/data/entries")).addObject();
+        second.put("care_context_id", "cc-2");
+        second.put("content", content);
+
+        assertSame(down, assertThrows(EkaCallException.class, () -> service.hiuDataPush(event, false)));
+
+        verify(store).insertHealthInformation(eq(31L), eq("dtx-1"), eq("artefact-1"), eq("HIP-X"), eq("cc-2"), isNull(), anyString());
+        verify(store).finishDataFlow(eq(31L), eq("RETRIED"), eq(1), contains("tried again"));
+        verify(eka, never()).post(eq(EkaHiuService.ON_PUSH), any(), any());
+        verifyNoInteractions(bugsnag);
+    }
+
+    @Test
+    public void aRecordNotStoredForAPassingDatabaseFaultOrAMissingKeyIsTriedAgain() {
+        FideliusKeyMaterial hip = crypto.generateKeyMaterial();
+        String content = crypto.encrypt(BUNDLE, hip.privateKeyBase64(), hip.nonceBase64(), ours.publicKeyX509Base64(), ours.nonceBase64());
+        knownArtefactAndNewFlow();
+        RuntimeException noKey = mock(org.avni.server.service.abdm.hiu.AbdmRecordCipher.NoKeyException.class);
+        RuntimeException deadlock = new org.springframework.dao.DeadlockLoserDataAccessException("deadlock", null);
+        for (RuntimeException fault : List.of(deadlock, noKey)) {
+            org.mockito.Mockito.doThrow(fault).when(store).insertHealthInformation(anyLong(), any(), any(), any(), any(), any(), any());
+
+            assertSame(fault, assertThrows(RuntimeException.class, () -> service.hiuDataPush(
+                    push(content, AbdmFlows.md5Hex(BUNDLE), hip.publicKeyX509Base64(), hip.nonceBase64()), false)));
+        }
+        verify(eka, never()).post(eq(EkaHiuService.ON_PUSH), any(), any());
+    }
+
+    @Test
+    public void onTheLastTryARecordStillNotToBeHadIsReportedToEkaAndToTheErrorService() {
+        FideliusKeyMaterial hip = crypto.generateKeyMaterial();
+        knownArtefactAndNewFlow();
+        when(eka.get(any(), any())).thenThrow(new EkaCallException(503, null, "Eka GET refused with HTTP 503"));
+
+        service.hiuDataPush(push("", null, hip.publicKeyX509Base64(), hip.nonceBase64()), true);
+
+        verify(store).finishDataFlow(eq(31L), eq("FAILED"), eq(0), contains("not fetched from Eka"));
+        ArgumentCaptor<JsonNode> ack = ArgumentCaptor.forClass(JsonNode.class);
+        verify(eka).post(eq(EkaHiuService.ON_PUSH), ack.capture(), any());
+        assertFalse(ack.getValue().at("/status_response/0/success").asBoolean());
+        verify(bugsnag).notify(any(IllegalStateException.class));
+    }
+
+    // Eka keeps an entry for 15 minutes; after that it answers 404, on every try.
+    @Test
+    public void aRecordEkaRefusesForGoodIsNotTriedAgain() {
+        FideliusKeyMaterial hip = crypto.generateKeyMaterial();
+        knownArtefactAndNewFlow();
+        when(eka.get(any(), any())).thenThrow(new EkaCallException(404, null, "Eka GET refused with HTTP 404"));
+
+        service.hiuDataPush(push("", null, hip.publicKeyX509Base64(), hip.nonceBase64()), false);
+
+        verify(store).finishDataFlow(eq(31L), eq("FAILED"), eq(0), contains("not fetched from Eka"));
+        verify(eka).post(eq(EkaHiuService.ON_PUSH), any(), any());
+    }
+
     // Some records kept and some not is not a full receipt.
     @Test
     public void aPushWithOneEntryThatCouldNotBeReadIsPartial() {

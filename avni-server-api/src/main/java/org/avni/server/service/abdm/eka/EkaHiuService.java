@@ -637,6 +637,8 @@ public class EkaHiuService implements EkaHiuEvents {
         ArrayNode statusResponse = AbdmJson.arr();
         int received = 0;
         String lastProblem = null;
+        // A fault that may pass on another try; the first, when there are several.
+        RuntimeException passing = null;
         JsonNode entries = AbdmJson.at(data, "entries");
         if (entries != null && entries.isArray()) {
             for (JsonNode entry : entries) {
@@ -667,11 +669,15 @@ public class EkaHiuService implements EkaHiuEvents {
                     }
                 } catch (EkaCallException e) {
                     problem = "Entry not fetched from Eka: " + describe(e);
+                    if (passing == null && !EkaAbdmClient.refusedForGood(e)) passing = e;
                 } catch (org.avni.server.service.abdm.hiu.AbdmRecordCipher.NoKeyException e) {
                     problem = "Not kept: no key to store received records";
                     logger.error("Eka HIU data push {}: {}", transactionId, e.getMessage());
+                    if (passing == null) passing = e;
                 } catch (RuntimeException e) {
-                    problem = "Could not decrypt or read the record";
+                    boolean database = EkaHipService.transientDatabaseFault(e);
+                    if (passing == null && database) passing = e;
+                    problem = database ? "Not kept: the database did not take the record" : "Could not decrypt or read the record";
                     logger.warn("Eka HIU data push {}: care context {} unreadable: {}", transactionId, careContextId, e.getClass().getSimpleName());
                 }
                 if (problem != null) lastProblem = problem;
@@ -683,6 +689,14 @@ public class EkaHiuService implements EkaHiuEvents {
         }
 
         int total = earlier + received;
+        // Eka sends each push once, so a record not had for now is asked for again: the whole push goes back to the inbox,
+        // where a record already kept is not kept twice. No receipt goes until then.
+        if (passing != null && !lastTry) {
+            store.finishDataFlow(flowId, EkaHipService.FLOW_RETRIED, total, lastProblem + "; tried again");
+            logger.warn("Eka HIU data push {}: {}; it will be tried again", transactionId, lastProblem);
+            throw passing;
+        }
+        if (passing != null) bugsnag.notify(new IllegalStateException("Eka HIU data push " + transactionId + " not kept whole on its last try", passing));
         // Some records kept and some not is PARTIAL, with the last problem, not a full receipt.
         String flowStatus = total == 0 ? FAILED : lastProblem == null ? RECEIVED : PARTIAL;
         store.finishDataFlow(flowId, flowStatus, total, total > 0 ? lastProblem : (lastProblem != null ? lastProblem : "No record could be read"));
