@@ -10,6 +10,11 @@ import org.avni.server.web.TestWebContextService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class TestOrganisationService {
@@ -18,6 +23,12 @@ public class TestOrganisationService {
     private final UserRepository userRepository;
     private final TestWebContextService testWebContextService;
     private final OrganisationService organisationService;
+    /**
+     * Logins already created and granted in this test run. Granting a login every table, view, sequence and function
+     * takes about a tenth of a second, and tests set up the same few organisations hundreds of times. Nothing in the
+     * suite takes those grants away, so one committed grant per login per run is enough.
+     */
+    private static final Set<String> grantedDbUsers = ConcurrentHashMap.newKeySet();
     @Value("${avni.default.org.user.db.password}")
     private String AVNI_DEFAULT_ORG_USER_DB_PASSWORD;
 
@@ -33,9 +44,25 @@ public class TestOrganisationService {
     public void createOrganisation(Organisation organisation, User adminUser) {
         organisationRepository.save(organisation);
         User orgUser = createUser(organisation, adminUser);
-        implementationRepository.createDBUser(organisation.getDbUser(), AVNI_DEFAULT_ORG_USER_DB_PASSWORD);
+        createDBUserOncePerRun(organisation.getDbUser());
         testWebContextService.setUser(orgUser);
         organisationService.setupBaseOrganisationMetadata(organisation);
+    }
+
+    private void createDBUserOncePerRun(String dbUser) {
+        if (grantedDbUsers.contains(dbUser)) return;
+        implementationRepository.createDBUser(dbUser, AVNI_DEFAULT_ORG_USER_DB_PASSWORD);
+        // A test that rolls back its transaction rolls back the login too, so remember it only once it is committed.
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    grantedDbUsers.add(dbUser);
+                }
+            });
+        } else {
+            grantedDbUsers.add(dbUser);
+        }
     }
 
     public User createUser(Organisation organisation, User user) {
