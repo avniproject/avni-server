@@ -7,6 +7,7 @@ import org.avni.server.dao.GenderRepository;
 import org.avni.server.dao.IndividualRepository;
 import org.avni.server.dao.application.FormMappingRepository;
 import org.avni.server.domain.*;
+import org.avni.server.importer.batch.csv.RowRejectedException;
 import org.avni.server.importer.batch.csv.creator.AddressLevelCreator;
 import org.avni.server.importer.batch.csv.creator.LocationCreator;
 import org.avni.server.importer.batch.csv.creator.ObservationCreator;
@@ -88,7 +89,7 @@ public class SubjectWriter extends EntityWriter {
 
         FormMapping formMapping = formMappingRepository.getRegistrationFormMapping(subjectType);
         if (formMapping == null) {
-            throw new RuntimeException(String.format("No form found for the subject type %s", subjectType.getName()));
+            throw new RowRejectedException(String.format("No form found for the subject type %s", subjectType.getName()));
         }
         TxnDataHeaderValidator.validateHeaders(row.getHeaders(), formMapping, subjectHeadersCreator, locationHierarchy, allErrorMsgs);
         ValidationUtil.handleErrors(allErrorMsgs);
@@ -127,7 +128,7 @@ public class SubjectWriter extends EntityWriter {
         try {
             AddressLevel addressLevel = addressLevelCreator.findAddressLevel(row, registrationLocationTypes);
             individual.setAddressLevel(addressLevel);
-        } catch (RuntimeException e) {
+        } catch (RowRejectedException e) {
             allErrorMsgs.add(e.getMessage());
         }
     }

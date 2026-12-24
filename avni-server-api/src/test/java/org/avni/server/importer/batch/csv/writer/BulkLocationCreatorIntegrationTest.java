@@ -7,6 +7,7 @@ import org.avni.server.dao.application.FormRepository;
 import org.avni.server.domain.*;
 import org.avni.server.domain.factory.AddressLevelTypeBuilder;
 import org.avni.server.domain.factory.metadata.TestFormBuilder;
+import org.avni.server.importer.batch.csv.RowRejectedException;
 import org.avni.server.importer.batch.model.Row;
 import org.avni.server.service.LocationHierarchyService;
 import org.avni.server.service.builder.TestConceptService;
@@ -110,7 +111,7 @@ public class BulkLocationCreatorIntegrationTest extends BaseCSVImportTest {
         try {
             bulkLocationCreator.write(Collections.singletonList(new Row(headers, cells)), hierarchy);
             fail();
-        } catch (Exception e) {
+        } catch (RowRejectedException | ValidationException e) {
             assertEquals(errorMessage, e.getMessage());
         }
         long after = addressLevelRepository.count();
@@ -121,7 +122,7 @@ public class BulkLocationCreatorIntegrationTest extends BaseCSVImportTest {
         try {
             bulkLocationCreator.write(Collections.singletonList(new Row(headers, new String[0])), hierarchy);
             fail();
-        } catch (RuntimeException | ValidationException e) {
+        } catch (RowRejectedException | ValidationException e) {
             String message = e.getMessage();
             if (message == null) {
                 e.printStackTrace();

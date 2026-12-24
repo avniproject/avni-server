@@ -2,6 +2,7 @@ package org.avni.server.importer.batch.csv.creator;
 
 import org.avni.server.dao.EncounterTypeRepository;
 import org.avni.server.domain.EncounterType;
+import org.avni.server.importer.batch.csv.RowRejectedException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -16,11 +17,11 @@ public class EncounterTypeCreator {
 
     public EncounterType getEncounterType(String name, String identifierForErrorMessage) {
         if (name == null || name.isEmpty()) {
-            throw new RuntimeException(String.format("'%s' is required", identifierForErrorMessage));
+            throw new RowRejectedException(String.format("'%s' is required", identifierForErrorMessage));
         }
         EncounterType encounterType = encounterTypeRepository.findByName(name);
         if (encounterType == null) {
-            throw new RuntimeException(String.format("'%s' '%s' is required", identifierForErrorMessage, name));
+            throw new RowRejectedException(String.format("'%s' '%s' is required", identifierForErrorMessage, name));
         }
         return encounterType;
     }

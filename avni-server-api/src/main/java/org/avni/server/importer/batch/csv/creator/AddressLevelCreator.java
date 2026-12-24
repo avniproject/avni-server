@@ -5,6 +5,7 @@ import org.avni.server.dao.LocationRepository;
 import org.avni.server.domain.AddressLevel;
 import org.avni.server.domain.AddressLevelType;
 import org.avni.server.domain.AddressLevelTypes;
+import org.avni.server.importer.batch.csv.RowRejectedException;
 import org.avni.server.importer.batch.model.Row;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
@@ -42,7 +43,7 @@ public class AddressLevelCreator {
                     ? "No address levels setup in the organisation"
                     : String.format("None of the expected address levels provided. Expected one of: [%s]", availableTypes);
             
-            throw new RuntimeException(errorMessage);
+            throw new RowRejectedException(errorMessage);
         }
 
         String title = row.get(firstMatch.getName());
@@ -61,7 +62,7 @@ public class AddressLevelCreator {
                     : String.format("The %s '%s' is not set up in Avni within '%s'", 
                         firstMatch.getName(), title, String.join(" , ", parentLineage));
                 
-                throw new RuntimeException(errorMessage);
+                throw new RowRejectedException(errorMessage);
             case 1:
                 return matchingAddressLevels.getFirst();
             default:
@@ -80,11 +81,11 @@ public class AddressLevelCreator {
         }
 
         if (inputLocations.isEmpty())
-            throw new RuntimeException("No locations matching their location types found.");
+            throw new RowRejectedException("No locations matching their location types found.");
 
         String lineage = String.join(", ", inputLocations);
 
         return locationRepository.findByTitleLineageIgnoreCase(lineage)
-                .orElseThrow(() -> new RuntimeException("'Address' not found: " + lineage));
+                .orElseThrow(() -> new RowRejectedException("'Address' not found: " + lineage));
     }
 }

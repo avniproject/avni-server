@@ -163,7 +163,7 @@ public class UserService implements NonScopeAwareService {
             Group group = this.groupRepository.findByNameIgnoreCase(groupName);
             if (group == null) {
                 String errorMessage = String.format("Group '%s' not found", groupName);
-                throw new RuntimeException(errorMessage);
+                throw new ValidationException(errorMessage);
             }
             if (userGroupRepository.findByUserAndGroupAndIsVoidedFalse(user, group) == null) {
                 UserGroup userGroup = UserGroup.createMembership(user, group);

@@ -14,6 +14,7 @@ import org.avni.server.domain.ProgramEncounter;
 import org.avni.server.domain.ProgramEnrolment;
 import org.avni.server.domain.SubjectType;
 import org.avni.server.domain.ValidationException;
+import org.avni.server.importer.batch.csv.RowRejectedException;
 import org.avni.server.importer.batch.csv.writer.TxnDataHeaderValidator;
 import org.avni.server.importer.batch.csv.writer.header.EncounterHeadersCreator;
 import org.avni.server.importer.batch.csv.writer.header.EncounterUploadMode;
@@ -137,7 +138,7 @@ public class EncounterCreator {
                 encounter.getEncounterType().getUuid(),
                 observationFormType);
         if (observationFormMapping == null) {
-            throw new Exception(String.format("No form found for the encounter type %s", encounter.getEncounterType().getName()));
+            throw new RowRejectedException(String.format("No form found for the encounter type %s", encounter.getEncounterType().getName()));
         }
         FormMapping cancellationFormMapping = mode == EncounterUploadMode.UPLOAD_CANCELLED_VISIT
                 ? resolveCancellationFormMapping(programEnrolment, subjectType, program, encounter)

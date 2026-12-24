@@ -9,6 +9,7 @@ import org.avni.server.dao.LocationRepository;
 import org.avni.server.domain.AddressLevel;
 import org.avni.server.domain.AddressLevelType;
 import org.avni.server.domain.ValidationException;
+import org.avni.server.importer.batch.csv.RowRejectedException;
 import org.avni.server.importer.batch.csv.creator.ObservationCreator;
 import org.avni.server.importer.batch.csv.writer.header.LocationHeaderCreator;
 import org.avni.server.importer.batch.model.Row;
@@ -61,7 +62,7 @@ public class BulkLocationCreator extends BulkLocationModifier {
             } else if (!locationTypeNames.contains(columnHeader)) {
                 if (location == null) {
                     allErrorMsgs.add(String.format(PropertyColumnBeforeLocationColumns, columnHeader));
-                    throw new RuntimeException(String.join(", ", allErrorMsgs));
+                    throw new RowRejectedException(String.join(", ", allErrorMsgs));
                 }
                 hasPropertyColumn = true;
             }
@@ -87,12 +88,12 @@ public class BulkLocationCreator extends BulkLocationModifier {
         HashSet<String> expectedHeaders = new HashSet<>(locationTypeNamesForHierarchy);
         if (Sets.difference(new HashSet<>(expectedHeaders), new HashSet<>(headerList)).size() == locationTypeNamesForHierarchy.size()) {
             allErrorMsgs.add(LocationTypesHeaderError);
-            throw new RuntimeException(String.join(", ", allErrorMsgs));
+            throw new RowRejectedException(String.join(", ", allErrorMsgs));
         }
 
         if (headerList.size() >= locationTypeNamesForHierarchy.size() && !headerList.subList(0, locationTypeNamesForHierarchy.size()).equals(locationTypeNamesForHierarchy)) {
             allErrorMsgs.add(LocationTypesHeaderError);
-            throw new RuntimeException(String.join(", ", allErrorMsgs));
+            throw new RowRejectedException(String.join(", ", allErrorMsgs));
         }
         return locationTypeNamesForHierarchy;
     }
@@ -104,7 +105,7 @@ public class BulkLocationCreator extends BulkLocationModifier {
             locationPropertyNames.add(LocationHeaderCreator.gpsCoordinates);
             if ((!locationPropertyNames.containsAll(additionalHeaders.stream().map(S::unDoubleQuote).toList()))) {
                 allErrorMsgs.add(UnknownHeadersErrorMessage);
-                throw new RuntimeException(String.join(", ", allErrorMsgs));
+                throw new RowRejectedException(String.join(", ", allErrorMsgs));
             }
         }
     }
@@ -135,11 +136,11 @@ public class BulkLocationCreator extends BulkLocationModifier {
         List<String> values = row.get(hierarchicalLocationTypeNames);
         if (CollectionUtil.isEmpty(values)) {
             allErrorMsgs.add(NoLocationProvided);
-            throw new RuntimeException(String.join(", ", allErrorMsgs));
+            throw new RowRejectedException(String.join(", ", allErrorMsgs));
         }
         if (!CollectionUtil.hasOnlyTrailingEmptyStrings(values)) {
             allErrorMsgs.add(ParentMissingOfLocation);
-            throw new RuntimeException(String.join(", ", allErrorMsgs));
+            throw new RowRejectedException(String.join(", ", allErrorMsgs));
         }
     }
 

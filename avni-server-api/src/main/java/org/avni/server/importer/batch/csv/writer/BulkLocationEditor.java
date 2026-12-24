@@ -6,6 +6,7 @@ import org.avni.server.dao.LocationRepository;
 import org.avni.server.domain.AddressLevel;
 import org.avni.server.domain.AddressLevelType;
 import org.avni.server.domain.ValidationException;
+import org.avni.server.importer.batch.csv.RowRejectedException;
 import org.avni.server.importer.batch.csv.creator.ObservationCreator;
 import org.avni.server.importer.batch.csv.writer.header.LocationHeaderCreator;
 import org.avni.server.importer.batch.model.Row;
@@ -40,7 +41,7 @@ public class BulkLocationEditor extends BulkLocationModifier {
         Optional<AddressLevel> existingLocationAddressLevel = locationRepository.findByTitleLineageIgnoreCase(existingLocationTitleLineage);
         if (!existingLocationAddressLevel.isPresent()) {
             allErrorMsgs.add(String.format("Provided Location does not exist in Avni. Please add it or check for spelling mistakes and ensure space between two locations '%s'", existingLocationTitleLineage));
-            throw new RuntimeException(String.join(", ", allErrorMsgs));
+            throw new RowRejectedException(String.join(", ", allErrorMsgs));
         }
 
         AddressLevel newLocationParentAddressLevel = null;
@@ -48,7 +49,7 @@ public class BulkLocationEditor extends BulkLocationModifier {
             newLocationParentAddressLevel = locationRepository.findByTitleLineageIgnoreCase(newLocationParentTitleLineage).orElse(null);
             if (newLocationParentAddressLevel == null) {
                 allErrorMsgs.add(String.format("Provided new location parent does not exist in Avni. Please add it or check for spelling mistakes and ensure space between two locations - '%s'", newLocationParentTitleLineage));
-                throw new RuntimeException(String.join(", ", allErrorMsgs));
+                throw new RowRejectedException(String.join(", ", allErrorMsgs));
             }
 
             AddressLevelType allowedParentType = existingLocationAddressLevel.get().getType().getParent();
@@ -58,7 +59,7 @@ public class BulkLocationEditor extends BulkLocationModifier {
                 } else {
                     allErrorMsgs.add(String.format("No parent is allowed for %s since it is a top level location.", existingLocationAddressLevel.get().getTitle()));
                 }
-                throw new RuntimeException(String.join(", ", allErrorMsgs));
+                throw new RowRejectedException(String.join(", ", allErrorMsgs));
             }
         }
         updateExistingLocation(existingLocationAddressLevel.get(), newLocationParentAddressLevel, row, allErrorMsgs);
@@ -75,7 +76,7 @@ public class BulkLocationEditor extends BulkLocationModifier {
             allErrorMsgs.add(String.format("At least one of '%s', '%s' or '%s' is required", ImportLocationsConstants.COLUMN_NAME_NEW_LOCATION_NAME, ImportLocationsConstants.COLUMN_NAME_GPS_COORDINATES, ImportLocationsConstants.COLUMN_NAME_PARENT_LOCATION_WITH_FULL_HIERARCHY));
         }
         if (!allErrorMsgs.isEmpty()) {
-            throw new RuntimeException(String.join(", ", allErrorMsgs));
+            throw new RowRejectedException(String.join(", ", allErrorMsgs));
         }
     }
 

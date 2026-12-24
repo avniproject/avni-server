@@ -17,6 +17,7 @@ import org.avni.server.domain.individualRelationship.IndividualRelationGenderMap
 import org.avni.server.domain.individualRelationship.IndividualRelationship;
 import org.avni.server.domain.individualRelationship.IndividualRelationshipType;
 import org.avni.server.domain.metadata.SubjectTypeBuilder;
+import org.avni.server.importer.batch.csv.RowRejectedException;
 import org.avni.server.importer.batch.model.Row;
 import org.avni.server.service.GroupSubjectService;
 import org.avni.server.service.UserSubjectAssignmentService;
@@ -510,6 +511,7 @@ public class GroupSubjectWriterIntegrationTest extends BaseCSVImportTest {
             });
             return null;
         } catch (RowFailedException e) {
+            assertEquals(RowRejectedException.class, e.getCause().getClass());
             return e.getCause().getMessage();
         }
     }

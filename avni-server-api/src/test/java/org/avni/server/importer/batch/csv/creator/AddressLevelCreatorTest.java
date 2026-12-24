@@ -6,6 +6,7 @@ import org.avni.server.domain.AddressLevel;
 import org.avni.server.domain.AddressLevelType;
 import org.avni.server.domain.AddressLevelTypes;
 import org.avni.server.domain.factory.AddressLevelBuilder;
+import org.avni.server.importer.batch.csv.RowRejectedException;
 import org.avni.server.importer.batch.model.Row;
 import org.junit.Before;
 import org.junit.Test;
@@ -54,7 +55,7 @@ public class AddressLevelCreatorTest {
         verify(locationRepository).findByTitleIgnoreCaseAndType(eq("gp1"), eq(child), any());
     }
 
-    @Test(expected = RuntimeException.class)
+    @Test(expected = RowRejectedException.class)
     public void ifNoAddressFound() {
         Row row = new Row(new String[]{"GP"}, new String[]{"non-existentAddress"});
         when(locationRepository.findByTitleIgnoreCaseAndType(eq("non-existentAddress"), eq(child), any())).thenReturn(Collections.emptyList());

@@ -1,5 +1,7 @@
 package org.avni.server.importer.batch.csv;
 
+import org.avni.server.domain.ValidationException;
+import org.avni.server.importer.batch.model.Row;
 import org.avni.server.service.BulkUploadS3Service;
 import org.avni.server.util.BugsnagReporter;
 import org.junit.Before;
@@ -12,6 +14,7 @@ import java.nio.file.Files;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.*;
 
 public class ErrorFileWriterListenerTest {
@@ -73,5 +76,55 @@ public class ErrorFileWriterListenerTest {
         listener.onSkipInRead(parseException);
 
         verify(bugsnagReporter, times(1)).logAndReportToBugsnag(any());
+    }
+
+    @Test
+    public void aRowRejectedForWhatIsInTheFileIsWrittenToTheErrorFileAndNotSentToBugsnag() throws Exception {
+        listener.onSkipInWrite(row("v1"), new ValidationException("'Address' not found"));
+        listener.onSkipInWrite(row("v2"), new org.avni.server.web.validation.ValidationException("Invalid phone number"));
+        listener.onSkipInWrite(row("v3"), new RowRejectedException("Unknown headers"));
+
+        List<String> lines = Files.readAllLines(errorFile.toPath());
+        assertEquals(3, lines.size());
+        assertTrue(lines.get(0).endsWith(",\"'Address' not found\""));
+        assertTrue(lines.get(1).endsWith(",\"Invalid phone number\""));
+        assertTrue(lines.get(2).endsWith(",\"Unknown headers\""));
+        verifyNoInteractions(bugsnagReporter);
+    }
+
+    @Test
+    public void unexpectedErrorsAreSentToBugsnagOncePerExecutionAndAllWrittenToTheErrorFile() throws Exception {
+        NullPointerException first = new NullPointerException("first");
+
+        listener.onSkipInWrite(row("v1"), first);
+        listener.onSkipInWrite(row("v2"), new IllegalStateException("second"));
+
+        assertEquals(2, Files.readAllLines(errorFile.toPath()).size());
+        verify(bugsnagReporter, times(1)).logAndReportToBugsnag(any());
+        verify(bugsnagReporter).logAndReportToBugsnag(first);
+    }
+
+    @Test
+    public void aRejectedRowDoesNotUseUpTheReportForALaterUnexpectedError() {
+        NullPointerException unexpected = new NullPointerException("unexpected");
+
+        listener.onSkipInWrite(row("v1"), new ValidationException("'Address' not found"));
+        listener.onSkipInWrite(row("v2"), unexpected);
+
+        verify(bugsnagReporter, times(1)).logAndReportToBugsnag(unexpected);
+    }
+
+    @Test
+    public void aRejectedReadLineDoesNotUseUpTheReportForALaterUnexpectedError() {
+        NullPointerException unexpected = new NullPointerException("unexpected");
+
+        listener.onSkipInRead(new FlatFileParseException("Parsing error", new RuntimeException("no header"), "v1,v2", 3));
+        listener.onSkipInWrite(row("v2"), unexpected);
+
+        verify(bugsnagReporter).logAndReportToBugsnag(unexpected);
+    }
+
+    private Row row(String value) {
+        return new Row(new String[]{"header"}, new String[]{value});
     }
 }

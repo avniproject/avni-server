@@ -8,6 +8,7 @@ import org.avni.server.domain.*;
 import org.avni.server.domain.factory.AddressLevelBuilder;
 import org.avni.server.domain.factory.AddressLevelTypeBuilder;
 import org.avni.server.domain.factory.metadata.TestFormBuilder;
+import org.avni.server.importer.batch.csv.RowRejectedException;
 import org.avni.server.importer.batch.model.Row;
 import org.avni.server.service.builder.TestConceptService;
 import org.avni.server.service.builder.TestDataSetupService;
@@ -121,7 +122,7 @@ public class BulkLocationEditorIntegrationTest extends BaseCSVImportTest {
         try {
             bulkLocationEditor.editLocation(new Row(headers, dataRow), new ArrayList<>());
             fail();
-        } catch (Exception exception) {
+        } catch (RowRejectedException | ValidationException exception) {
             assertEquals(errorMessage, exception.getMessage());
         }
         lineageExists(exists);
@@ -134,7 +135,7 @@ public class BulkLocationEditorIntegrationTest extends BaseCSVImportTest {
         try {
             bulkLocationEditor.write(Collections.singletonList(new Row(headers, new String[0])));
             fail();
-        } catch (RuntimeException | ValidationException e) {
+        } catch (RowRejectedException | ValidationException e) {
             String message = e.getMessage();
             if (message == null) {
                 e.printStackTrace();

@@ -8,6 +8,7 @@ import org.avni.server.dao.UserRepository;
 import org.avni.server.domain.Locale;
 import org.avni.server.domain.*;
 import org.avni.server.framework.security.UserContextHolder;
+import org.avni.server.importer.batch.csv.RowRejectedException;
 import org.avni.server.importer.batch.csv.writer.header.UsersAndCatchmentsHeaders;
 import org.avni.server.importer.batch.model.Row;
 import org.avni.server.service.*;
@@ -95,7 +96,7 @@ public class UserAndCatchmentWriter implements ItemWriter<Row>, Serializable, Co
         checkForMissingHeaders(headerList, allErrorMsgs, Arrays.asList(usersAndCatchmentsHeaders.getMandatoryHeaders()), syncAttributeHeadersForSubjectTypes);
         checkForUnknownHeaders(headerList, allErrorMsgs, Arrays.asList(usersAndCatchmentsHeaders.getAllHeaders()), syncAttributeHeadersForSubjectTypes);
         if (!allErrorMsgs.isEmpty()) {
-            throw new RuntimeException(createMultiErrorMessage(allErrorMsgs));
+            throw new RowRejectedException(createMultiErrorMessage(allErrorMsgs));
         }
     }
 
@@ -214,7 +215,7 @@ public class UserAndCatchmentWriter implements ItemWriter<Row>, Serializable, Co
         addErrMsgIfValidationFails(active == null && !StringUtils.isEmpty(activeValueProvidedByUser), rowValidationErrorMsgs, format(ERR_MSG_INVALID_ACTIVE_VALUE, activeValueProvidedByUser));
 
         if (!rowValidationErrorMsgs.isEmpty()) {
-            throw new RuntimeException(createMultiErrorMessage(rowValidationErrorMsgs));
+            throw new RowRejectedException(createMultiErrorMessage(rowValidationErrorMsgs));
         }
     }
 

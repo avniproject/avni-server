@@ -16,6 +16,7 @@ import org.avni.server.domain.JsonObject;
 import org.avni.server.domain.SubjectType;
 import org.avni.server.domain.individualRelationship.IndividualRelation;
 import org.avni.server.domain.individualRelationship.IndividualRelationship;
+import org.avni.server.importer.batch.csv.RowRejectedException;
 import org.avni.server.importer.batch.csv.creator.DateCreator;
 import org.avni.server.importer.batch.csv.writer.header.GroupMemberHeaders;
 import org.avni.server.importer.batch.csv.writer.header.HouseholdMemberHeaders;
@@ -75,7 +76,7 @@ public class GroupSubjectWriter implements ItemWriter<Row>, Serializable {
 
         GroupSubject groupSubject = getNewGroupSubject(row, allErrorMsgs);
         if (allErrorMsgs.size() > 0 || groupSubject == null) {
-            throw new Exception(String.join(", ", allErrorMsgs));
+            throw new RowRejectedException(String.join(", ", allErrorMsgs));
         }
         boolean isHousehold = groupSubject.getGroupSubject().getSubjectType().isHousehold();
         GroupRole groupRole = isHousehold
@@ -97,22 +98,22 @@ public class GroupSubjectWriter implements ItemWriter<Row>, Serializable {
             allErrorMsgs.add(String.format("%s is given only with %s", GroupMemberHeaders.removalReason, GroupMemberHeaders.membershipEndDate));
         }
         if (allErrorMsgs.size() > 0) {
-            throw new Exception(String.join(", ", allErrorMsgs));
+            throw new RowRejectedException(String.join(", ", allErrorMsgs));
         }
 
         List<GroupSubject> existingGroupSubjects = groupSubjectRepository.findAllByGroupSubjectAndMemberSubject(groupSubject.getGroupSubject(), groupSubject.getMemberSubject());
         GroupSubject matchingGroupSubject = findMatchingGroupSubject(existingGroupSubjects, membershipStartDate, membershipEndDate, allErrorMsgs);
         if (allErrorMsgs.size() > 0) {
-            throw new Exception(String.join(", ", allErrorMsgs));
+            throw new RowRejectedException(String.join(", ", allErrorMsgs));
         }
         if (matchingGroupSubject != null) {
             if (!matchingGroupSubject.getGroupRole().getId().equals(groupRole.getId())) {
-                throw new Exception("Role differs from the existing membership. Change it in the app.");
+                throw new RowRejectedException("Role differs from the existing membership. Change it in the app.");
             }
             if (membershipEndDate != null && !matchingGroupSubject.isVoided()) {
                 String removalReasonConceptUUID = getRemovalReasonConceptUUID(groupSubject.getGroupSubject().getSubjectType(), removalReason, hasRemovalReason, allErrorMsgs);
                 if (allErrorMsgs.size() > 0) {
-                    throw new Exception(String.join(", ", allErrorMsgs));
+                    throw new RowRejectedException(String.join(", ", allErrorMsgs));
                 }
                 endMembership(matchingGroupSubject, membershipEndDate, removalReasonConceptUUID);
                 groupSubjectService.save(matchingGroupSubject);
@@ -138,7 +139,7 @@ public class GroupSubjectWriter implements ItemWriter<Row>, Serializable {
         }
 
         if (allErrorMsgs.size() > 0) {
-            throw new Exception(String.join(", ", allErrorMsgs));
+            throw new RowRejectedException(String.join(", ", allErrorMsgs));
         }
 
         groupSubject.setMembershipStartDate(membershipStartDate != null ? membershipStartDate.toDateTimeAtStartOfDay() : LocalDate.now().toDateTimeAtCurrentTime());

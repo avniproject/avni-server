@@ -6,6 +6,8 @@ import org.avni.server.domain.*;
 import org.avni.server.domain.factory.AddressLevelBuilder;
 import org.avni.server.domain.factory.AddressLevelTypeBuilder;
 import org.avni.server.domain.metadata.SubjectTypeBuilder;
+import org.avni.server.importer.batch.csv.RowRejectedException;
+import org.avni.server.web.validation.ValidationException;
 import org.avni.server.importer.batch.model.Row;
 import org.avni.server.service.IDPException;
 import org.avni.server.service.builder.TestConceptService;
@@ -112,7 +114,7 @@ public class UserAndCatchmentWriterIntegrationTest extends BaseCSVImportTest {
         try {
             userAndCatchmentWriter.write(Chunk.of(new Row(headers, cells)));
             fail();
-        } catch (RuntimeException e) {
+        } catch (RowRejectedException | ValidationException e) {
             String message = e.getMessage();
             if (message == null) {
                 e.printStackTrace();
@@ -132,7 +134,7 @@ public class UserAndCatchmentWriterIntegrationTest extends BaseCSVImportTest {
         try {
             userAndCatchmentWriter.write(Chunk.of(new Row(headers, new String[]{})));
             fail();
-        } catch (RuntimeException e) {
+        } catch (RowRejectedException | ValidationException e) {
             String message = e.getMessage();
             if (message == null) {
                 e.printStackTrace();

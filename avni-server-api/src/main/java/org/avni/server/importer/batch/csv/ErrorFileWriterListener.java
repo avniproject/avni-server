@@ -1,5 +1,6 @@
 package org.avni.server.importer.batch.csv;
 
+import org.avni.server.domain.ValidationException;
 import org.avni.server.importer.batch.model.Row;
 import org.avni.server.service.BulkUploadS3Service;
 import org.avni.server.util.BugsnagReporter;
@@ -30,6 +31,7 @@ public class ErrorFileWriterListener {
     @Value("#{jobParameters['uuid']}")
     private String uuid;
     private boolean readSkipReported;
+    private boolean unexpectedErrorReported;
 
     public ErrorFileWriterListener(BulkUploadS3Service bulkUploadS3Service, BugsnagReporter bugsnagReporter) {
         this.bulkUploadS3Service = bulkUploadS3Service;
@@ -66,7 +68,7 @@ public class ErrorFileWriterListener {
 
     public void appendToErrorFile(Row item, Throwable t) {
         try {
-            bugsnagReporter.logAndReportToBugsnag(t);
+            reportIfUnexpected(t);
             FileWriter fileWriter = new FileWriter(bulkUploadS3Service.getLocalErrorFile(uuid), StandardCharsets.UTF_8, true);
             fileWriter.append(item.toString());
             fileWriter.append(",");
@@ -78,5 +80,23 @@ public class ErrorFileWriterListener {
             throw new RuntimeException(format("Error recording error: '%s'", e.getMessage()));
         }
     }
-}
 
+    // a rejected row is a mistake in the file, which the uploader sees in the error file. Anything else is
+    // ours to look at, but one report per step execution is enough; the listener is @StepScope
+    private void reportIfUnexpected(Throwable t) {
+        if (isRowRejection(t)) {
+            logger.info("Row rejected: {}", t.getMessage());
+        } else if (unexpectedErrorReported) {
+            logger.error(t.getMessage(), t);
+        } else {
+            bugsnagReporter.logAndReportToBugsnag(t);
+            unexpectedErrorReported = true;
+        }
+    }
+
+    private static boolean isRowRejection(Throwable t) {
+        return t instanceof RowRejectedException
+                || t instanceof ValidationException
+                || t instanceof org.avni.server.web.validation.ValidationException;
+    }
+}
