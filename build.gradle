@@ -11,4 +11,19 @@ subprojects {
         mavenLocal()
         maven { url "https://repo.maven.apache.org/maven2" }
     }
+
+    // Print each test class as it finishes, so a long run keeps the CI log moving (CircleCI stops a job that is
+    // silent for 10 minutes) and the slow classes are visible in the log.
+    tasks.withType(Test).configureEach {
+        afterSuite { TestDescriptor suite, TestResult result ->
+            double seconds = (result.endTime - result.startTime) / 1000.0
+            if (suite.className != null && result.testCount > 0) {
+                logger.lifecycle(String.format("%-60s %4d tests %3d failed %3d skipped %7.1fs",
+                        suite.className.tokenize('.').last(), result.testCount, result.failedTestCount, result.skippedTestCount, seconds))
+            } else if (suite.parent == null) {
+                logger.lifecycle(String.format("All tests: %d tests, %d failed, %d skipped, %.1fs",
+                        result.testCount, result.failedTestCount, result.skippedTestCount, seconds))
+            }
+        }
+    }
 }
