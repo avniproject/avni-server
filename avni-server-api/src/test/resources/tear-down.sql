@@ -1,6 +1,8 @@
 DROP TRIGGER IF EXISTS test_fail_version_publish ON consent_notice_version;
 DROP FUNCTION IF EXISTS test_fail_version_publish();
-TRUNCATE consent_withdrawal, consent, consent_notice_purpose_link, consent_notice_recipient, consent_notice_purpose, consent_personal_data_item, published_consent_notice, consent_notice_version, consent_template_set_language, consent_template_set;
+-- TRUNCATE gets past the freeze triggers on the consent tables, but costs about 30 ms even on empty tables, and this script
+-- runs before and after most tests. So truncate only when a test left something behind.
+DO 'BEGIN IF EXISTS (SELECT 1 FROM consent_withdrawal) OR EXISTS (SELECT 1 FROM consent) OR EXISTS (SELECT 1 FROM consent_notice_purpose_link) OR EXISTS (SELECT 1 FROM consent_notice_recipient) OR EXISTS (SELECT 1 FROM consent_notice_purpose) OR EXISTS (SELECT 1 FROM consent_personal_data_item) OR EXISTS (SELECT 1 FROM published_consent_notice) OR EXISTS (SELECT 1 FROM consent_notice_version) OR EXISTS (SELECT 1 FROM consent_template_set_language) OR EXISTS (SELECT 1 FROM consent_template_set) THEN TRUNCATE consent_withdrawal, consent, consent_notice_purpose_link, consent_notice_recipient, consent_notice_purpose, consent_personal_data_item, published_consent_notice, consent_notice_version, consent_template_set_language, consent_template_set; END IF; END';
 DELETE FROM checklist_item where 1 = 1;
 DELETE FROM checklist where 1 = 1;
 DELETE FROM checklist_item_detail where 1 = 1;
