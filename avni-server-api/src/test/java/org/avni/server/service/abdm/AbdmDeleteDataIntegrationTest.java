@@ -58,6 +58,17 @@ public class AbdmDeleteDataIntegrationTest extends AbstractControllerIntegration
         assertEquals(new TreeSet<>(ABDM_TABLES), new TreeSet<>(inSchema));
     }
 
+    // Deleting a subject looks in each of these for rows naming it. Without an index that reads the whole table each time.
+    @Test
+    public void everyAbdmColumnNamingASubjectLeadsAnIndex() {
+        setUser(userRepository.getDefaultSuperAdmin());
+        List<String> unindexed = new JdbcTemplate(dataSource).queryForList("select t.relname || '.' || a.attname from pg_constraint c " +
+                "join pg_class t on t.oid = c.conrelid join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1] " +
+                "where c.contype = 'f' and c.confrelid = 'public.individual'::regclass and (t.relname like 'abdm\\_%' or t.relname like 'abha\\_%') " +
+                "and not exists (select 1 from pg_index i where i.indrelid = c.conrelid and i.indkey[0] = c.conkey[1] and i.indpred is null)", String.class);
+        assertEquals(List.of(), unindexed);
+    }
+
     private void assertDeleteDataLeavesNoAbdmRows(String organisationSuffix, boolean withParent) {
         TestDataSetupService.TestOrganisationData organisation = testDataSetupService.setupOrganisation(organisationSuffix);
         long organisationId = organisation.getOrganisationId();
