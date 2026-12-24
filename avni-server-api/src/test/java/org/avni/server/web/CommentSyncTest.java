@@ -27,22 +27,28 @@ import org.avni.server.service.builder.*;
 import org.avni.server.service.sync.TestSyncService;
 import org.avni.server.web.request.EntitySyncStatusContract;
 import org.avni.server.web.request.syncAttribute.UserSyncSettings;
+import org.avni.server.web.response.slice.SlicedResources;
 import org.joda.time.DateTime;
 import org.junit.Before;
 import org.junit.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.EntityModel;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -281,6 +287,57 @@ public class CommentSyncTest extends AbstractControllerIntegrationTest {
 
     @Test
     @Transactional
+    public void commentThreadSliceSyncReturnsEveryThreadWhenAThreadHasSeveralComments() {
+        Individual subject = saveSubject(personSubjectType, catchmentData.getAddressLevel1());
+        List<CommentThread> threads = saveThreadsWithFirstHavingThreeComments(Collections.nCopies(5, subject));
+
+        setUser(user.getUsername());
+        assertEquals(sortedUuids(threads), sortedUuids(getAllCommentThreadsInSlicesOfTwo(personSubjectType)));
+    }
+
+    @Test
+    @Transactional
+    public void commentThreadSliceSyncReturnsEveryThreadOfAssignedSubjectsWhenAThreadHasSeveralComments() {
+        SubjectType directlyAssignableSubjectType = createDirectlyAssignableSubjectType();
+        List<Individual> subjects = IntStream.range(0, 5).mapToObj(i -> saveSubjectAssignedToUser(directlyAssignableSubjectType)).collect(Collectors.toList());
+        List<CommentThread> threads = saveThreadsWithFirstHavingThreeComments(subjects);
+
+        setUser(user.getUsername());
+        assertEquals(sortedUuids(threads), sortedUuids(getAllCommentThreadsInSlicesOfTwo(directlyAssignableSubjectType)));
+    }
+
+    @Test
+    @Transactional
+    public void commentAndCommentThreadSliceSyncReturnEverythingOnOneAssignedSubject() {
+        SubjectType directlyAssignableSubjectType = createDirectlyAssignableSubjectType();
+        Individual subject = saveSubjectAssignedToUser(directlyAssignableSubjectType);
+        List<CommentThread> threads = saveThreadsWithFirstHavingThreeComments(Collections.nCopies(5, subject));
+        List<Comment> comments = threads.stream().flatMap(thread -> thread.getComments().stream()).collect(Collectors.toList());
+
+        setUser(user.getUsername());
+        List<CommentThread> syncedThreads = getAllCommentThreadsInSlicesOfTwo(directlyAssignableSubjectType);
+        List<Comment> syncedComments = getAllCommentsInSlicesOfTwo(directlyAssignableSubjectType);
+        assertEquals(sortedUuids(threads), sortedUuids(syncedThreads));
+        assertEquals(sortedUuids(comments), sortedUuids(syncedComments));
+        // They all share the assignment's date, so only the id gives the pages a fixed order.
+        assertEquals(sortedIds(syncedThreads), ids(syncedThreads));
+        assertEquals(sortedIds(syncedComments), ids(syncedComments));
+    }
+
+    @Test
+    @Transactional
+    public void commentThreadOnTwoSubjectsIsSyncedWhenOnlyOneIsInTheCatchment() {
+        Individual outsideCatchment = saveSubject(personSubjectType, catchmentData.getAddressLevel2());
+        Individual inTheCatchment = saveSubject(personSubjectType, catchmentData.getAddressLevel1());
+        CommentThread thread = saveThreadWithComment(outsideCatchment);
+        addComment(thread, inTheCatchment);
+
+        setUser(user.getUsername());
+        assertEquals(Collections.singletonList(thread.getUuid()), sortedUuids(getAllCommentThreadsInSlicesOfTwo(personSubjectType)));
+    }
+
+    @Test
+    @Transactional
     public void encounterProgramEnrolmentAndProgramEncounterSyncForUserSubjectTypeReturnOnlyOwnUserSubjectData() throws Exception {
         setCommentsEnabled(false);
         Program program = testProgramService.addProgram(new ProgramBuilder().withName("userSubjectTypeProgram").build(), userSubjectType);
@@ -366,6 +423,74 @@ public class CommentSyncTest extends AbstractControllerIntegrationTest {
         commentThread.setComments(new HashSet<>(Collections.singletonList(comment)));
 
         return commentThreadRepository.save(commentThread);
+    }
+
+    private void addComment(CommentThread thread, Individual subject) {
+        Comment comment = new Comment();
+        comment.assignUUID();
+        comment.setSubject(subject);
+        comment.setText("Another comment");
+        comment.setCommentThread(thread);
+        thread.getComments().add(comment);
+        commentThreadRepository.saveAndFlush(thread);
+    }
+
+    private List<CommentThread> saveThreadsWithFirstHavingThreeComments(List<Individual> subjects) {
+        List<CommentThread> threads = subjects.stream().map(this::saveThreadWithComment).collect(Collectors.toList());
+        addComment(threads.get(0), subjects.get(0));
+        addComment(threads.get(0), subjects.get(0));
+        return threads;
+    }
+
+    private Individual saveSubject(SubjectType subjectType, AddressLevel location) {
+        return testSubjectService.save(new SubjectBuilder().withMandatoryFieldsForNewEntity().withSubjectType(subjectType).withLocation(location).build());
+    }
+
+    private SubjectType createDirectlyAssignableSubjectType() {
+        SubjectType subjectType = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity().setUuid("directlyAssignableSubjectType").setName("directlyAssignableSubjectType").setDirectlyAssignable(true).build());
+        testGroupService.giveViewSubjectPrivilegeTo(organisationData.getGroup(), subjectType);
+        return subjectType;
+    }
+
+    private Individual saveSubjectAssignedToUser(SubjectType subjectType) {
+        Individual subject = saveSubject(subjectType, catchmentData.getAddressLevel1());
+        userSubjectAssignmentRepository.save(new TestUserSubjectAssignmentBuilder().withMandatoryFieldsForNewEntity().withSubject(subject).withUser(user).build());
+        return subject;
+    }
+
+    private List<CommentThread> getAllCommentThreadsInSlicesOfTwo(SubjectType subjectType) {
+        DateTime now = DateTime.now();
+        return getAllSlices(page -> commentThreadController.getCommentThreadsByOperatingIndividualScopeAsSlice(now.minusDays(1), now, subjectType.getUuid(), page));
+    }
+
+    private List<Comment> getAllCommentsInSlicesOfTwo(SubjectType subjectType) {
+        DateTime now = DateTime.now();
+        return getAllSlices(page -> commentController.getCommentsByOperatingIndividualScopeAsSlice(now.minusDays(1), now, subjectType.getUuid(), page));
+    }
+
+    // Asks for the next page only while the server says there is one, as the app does.
+    private <T> List<T> getAllSlices(Function<Pageable, SlicedResources<EntityModel<T>>> getSlice) {
+        List<T> all = new ArrayList<>();
+        Pageable page = PageRequest.of(0, 2);
+        SlicedResources<EntityModel<T>> slice;
+        do {
+            slice = getSlice.apply(page);
+            all.addAll(contentOf(slice));
+            page = page.next();
+        } while (slice.getMetadata().hasNext());
+        return all;
+    }
+
+    private List<String> sortedUuids(List<? extends CHSEntity> entities) {
+        return entities.stream().map(CHSEntity::getUuid).sorted().collect(Collectors.toList());
+    }
+
+    private List<Long> ids(List<? extends CHSEntity> entities) {
+        return entities.stream().map(CHSEntity::getId).collect(Collectors.toList());
+    }
+
+    private List<Long> sortedIds(List<? extends CHSEntity> entities) {
+        return entities.stream().map(CHSEntity::getId).sorted().collect(Collectors.toList());
     }
 
     private Comment firstComment(CommentThread commentThread) {

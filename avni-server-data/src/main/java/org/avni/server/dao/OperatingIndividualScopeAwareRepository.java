@@ -157,6 +157,17 @@ public interface OperatingIndividualScopeAwareRepository<T extends CHSEntity> ex
         addSyncAttributeConceptPredicate(cb, predicates, from, syncParameters, "syncConcept1Value", "syncConcept2Value");
     }
 
+    /**
+     * For directly assignable subject types the sort is by the assignment, so everything on one subject ties.
+     * Without a fixed order within the subject, a record can be missed between two pages.
+     */
+    default void sortByIdWithinAnAssignedSubject(SyncParameters syncParameters, Root<?> root, CriteriaQuery<?> query, CriteriaBuilder cb) {
+        if (!syncParameters.getSubjectType().isDirectlyAssignable()) return;
+        List<Order> orders = new ArrayList<>(query.getOrderList());
+        orders.add(cb.asc(root.get("id")));
+        query.orderBy(orders);
+    }
+
     default <A extends CHSEntity, B extends CHSEntity> void addSyncAttributeConceptPredicate(CriteriaBuilder cb,
                                                                                              List<Predicate> predicates,
                                                                                              From<A, B> from,

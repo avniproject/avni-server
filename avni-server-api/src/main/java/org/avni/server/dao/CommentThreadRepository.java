@@ -26,8 +26,24 @@ public interface CommentThreadRepository extends TransactionalDataRepository<Com
             Join<Comment, Individual> individualJoin = commentJoin.join("subject");
             predicates.add(cb.equal(individualJoin.get("subjectType").get("id"), syncParameters.getTypeId()));
             addSyncStrategyPredicates(syncParameters, cb, predicates, individualJoin, query);
+            sortByIdWithinAnAssignedSubject(syncParameters, root, query, cb);
+            predicates.add(isFirstCommentOfThreadOnSubject(query, cb, commentJoin));
             return cb.and(predicates.toArray(new Predicate[0]));
         };
+    }
+
+    /**
+     * The join gives one row per comment. This keeps one of them, so that a thread with several comments is not repeated.
+     * DISTINCT cannot be used, because for directly assignable subject types the sort is on a column that is not selected.
+     */
+    private static Predicate isFirstCommentOfThreadOnSubject(CriteriaQuery<?> query, CriteriaBuilder cb, Join<CommentThread, Comment> commentJoin) {
+        Subquery<Long> earlierComment = query.subquery(Long.class);
+        Root<Comment> earlier = earlierComment.from(Comment.class);
+        earlierComment.select(cb.literal(1L)).where(
+                cb.equal(earlier.get("subject"), commentJoin.get("subject")),
+                cb.equal(earlier.get("commentThread"), commentJoin.get("commentThread")),
+                cb.lessThan(earlier.<Long>get("id"), commentJoin.<Long>get("id")));
+        return cb.not(cb.exists(earlierComment));
     }
 
     @Override

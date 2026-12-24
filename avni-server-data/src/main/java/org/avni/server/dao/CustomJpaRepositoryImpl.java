@@ -29,6 +29,8 @@ public class CustomJpaRepositoryImpl<T extends CHSEntity, ID extends Serializabl
         entities.forEach(this::delete);
     }
 
+    // The query must return each record once. Hibernate drops repeats from the result, so a page with repeats looks
+    // short, hasNext becomes false and the app stops before it has everything (avni-client#2297).
     private Slice<T> readSlice(TypedQuery<T> query, Pageable pageable, Specification<T> specification){
         if (pageable.isPaged()){
             query.setFirstResult((int) pageable.getOffset());

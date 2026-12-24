@@ -26,6 +26,7 @@ public interface CommentRepository extends TransactionalDataRepository<Comment>,
             Join<Comment, Individual> individualJoin = root.join("subject");
             predicates.add(cb.equal(individualJoin.get("subjectType").get("id"), syncParameters.getTypeId()));
             addSyncStrategyPredicates(syncParameters, cb, predicates, individualJoin, query);
+            sortByIdWithinAnAssignedSubject(syncParameters, root, query, cb);
             return cb.and(predicates.toArray(new Predicate[0]));
         };
     }
