@@ -44,7 +44,7 @@ public class FastSyncKeyServiceTest {
         service = new FastSyncKeyService(subjectTypeRepository, groupRepository, userGroupRepository);
         when(subjectTypeRepository.findAllByIsVoidedFalseAndIsDirectlyAssignableTrue())
                 .thenReturn(Collections.emptyList());
-        when(subjectTypeRepository.findByTypeAndIsVoidedFalse(Subject.User)).thenReturn(null);
+        when(subjectTypeRepository.existsByTypeAndIsVoidedFalse(Subject.User)).thenReturn(false);
         when(subjectTypeRepository.findByIsVoidedFalse()).thenReturn(Collections.emptyList());
 
         everyone = group(Group.Everyone, EVERYONE_GROUP_ID, UUID.randomUUID().toString());
@@ -114,7 +114,7 @@ public class FastSyncKeyServiceTest {
 
     @Test
     public void orgWithAUserSubjectTypeMakesEveryUserPerUser() {
-        when(subjectTypeRepository.findByTypeAndIsVoidedFalse(Subject.User)).thenReturn(new SubjectType());
+        when(subjectTypeRepository.existsByTypeAndIsVoidedFalse(Subject.User)).thenReturn(true);
         assertTrue(service.isPerUser(aUser()));
     }
 

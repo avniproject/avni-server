@@ -24,4 +24,6 @@ public interface SubjectTypeRepository extends ReferenceDataRepository<SubjectTy
     List<SubjectType> findAllByIsVoidedFalseAndIsDirectlyAssignableTrue();
 
     SubjectType findByTypeAndIsVoidedFalse(Subject type);
+
+    boolean existsByTypeAndIsVoidedFalse(Subject type);
 }

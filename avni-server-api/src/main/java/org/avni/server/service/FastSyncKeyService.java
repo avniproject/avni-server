@@ -52,7 +52,7 @@ public class FastSyncKeyService {
     }
 
     private boolean organisationFiltersRowsPerUser() {
-        return subjectTypeRepository.findByTypeAndIsVoidedFalse(Subject.User) != null
+        return subjectTypeRepository.existsByTypeAndIsVoidedFalse(Subject.User)
                 || !subjectTypeRepository.findAllByIsVoidedFalseAndIsDirectlyAssignableTrue().isEmpty()
                 || hasASubjectTypeWithASyncConcept();
     }
