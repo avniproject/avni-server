@@ -40,7 +40,37 @@ final class NoticeWordingCheck {
         }
         // Any other key must be in every language once it is in one
         languages.forEach(language -> required.addAll(language.getContent().keySet()));
+        set.codesOf(DOMAIN_SAMPLES).forEach(this::checkSample);
         languages.forEach(this::check);
+    }
+
+    /**
+     * A new draft is filled from a sample without a check of its own, so a code the set doesn't have would leave the
+     * draft impossible to save.
+     */
+    private void checkSample(String domain) {
+        Map<String, Object> sample = set.domainSample(domain).orElseThrow();
+        if (sample.get("purposes") instanceof List<?> purposes) {
+            for (Object item : purposes) {
+                if (!(item instanceof Map<?, ?> purpose)) continue;
+                checkSampleCodes(domain, CATEGORIES, purpose.get("category"));
+                for (String list : List.of(DATA_ITEMS, CONDITIONS, COLLECTION_METHODS, INTERNAL_TAGS)) checkSampleCodes(domain, list, purpose.get(list));
+            }
+        }
+        checkSampleCodes(domain, RECIPIENT_TYPES, sample.get("recipients"));
+        if (sample.get("retention") instanceof Map<?, ?> retention) {
+            checkSampleCodes(domain, RETENTION_TRIGGERS, retention.get("trigger"));
+            checkSampleCodes(domain, RETENTION_UNITS, retention.get("unit"));
+        }
+        checkSampleCodes(domain, WITHDRAWAL_CHANNELS, sample.get("withdrawalChannels"));
+        checkSampleCodes(domain, WITHDRAWAL_EFFECTS, sample.get("withdrawalEffect"));
+    }
+
+    private void checkSampleCodes(String domain, String list, Object codeOrCodes) {
+        if (codeOrCodes == null) return;
+        for (Object code : codeOrCodes instanceof List<?> codes ? codes : List.of(codeOrCodes)) {
+            if (!set.has(list, String.valueOf(code))) gaps.add(String.format("domainSamples.%s uses %s, which is not in %s", domain, code, list));
+        }
     }
 
     static List<String> gaps(JsonObject structure, List<ConsentTemplateSetLanguage> languages) {

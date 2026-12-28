@@ -136,6 +136,27 @@ public class NoticeWordingCheckTest {
         assertEquals("a set without a law sentence is trusted, as a publish does", List.of(), gaps());
     }
 
+    @Test
+    public void everyCodeADomainSampleHoldsMustBeInItsList() {
+        list(DOMAIN_SAMPLES).put("HEALTH", Map.of(
+                "purposes", List.of(Map.of("category", "SCREENINGS", "dataItems", List.of("FULL_NAME", "NICKNAME"), "conditions", List.of("DIABETES", "HOME_VISITS"),
+                        "collectionMethods", List.of("HOME_VISITS", "FAX"), "internalTags", List.of("SURVEY", "DIABETES"))),
+                "recipients", List.of("HEALTH_PROVIDER", "TECH_PROVIDER"),
+                "retention", Map.of("count", 5, "unit", "WEEKS", "trigger", "SOMEDAY"),
+                "withdrawalChannels", List.of("PHONE", "PIGEON"), "withdrawalEffect", "STOP_EVERYTHING", "replyDays", 30));
+
+        assertEquals(List.of("domainSamples.HEALTH uses SCREENINGS, which is not in categories",
+                "domainSamples.HEALTH uses NICKNAME, which is not in dataItems",
+                "domainSamples.HEALTH uses HOME_VISITS, which is not in conditions",
+                "domainSamples.HEALTH uses FAX, which is not in collectionMethods",
+                "domainSamples.HEALTH uses DIABETES, which is not in internalTags",
+                "domainSamples.HEALTH uses TECH_PROVIDER, which is not in recipientTypes",
+                "domainSamples.HEALTH uses SOMEDAY, which is not in retentionTriggers",
+                "domainSamples.HEALTH uses WEEKS, which is not in retentionUnits",
+                "domainSamples.HEALTH uses PIGEON, which is not in withdrawalChannels",
+                "domainSamples.HEALTH uses STOP_EVERYTHING, which is not in withdrawalEffects"), gaps());
+    }
+
     private List<String> gaps() {
         return ConsentTemplateSetService.releaseGaps(structure, List.of(language(Locale.en, english), language(Locale.hi_IN, hindi)));
     }
