@@ -42,7 +42,9 @@ final class ConsentNoticeTreeJson {
         json.put("displayOrder", purpose.getDisplayOrder());
         json.put("dataItemCodes", purpose.getDataItemCodes());
         json.put("orgDataItemUuids", purpose.getOrgDataItemUuids());
-        json.put("tagCodes", purpose.getTagCodes());
+        json.put("conditionCodes", purpose.getConditionCodes());
+        json.put("collectionMethodCodes", purpose.getCollectionMethodCodes());
+        json.put("internalTagCodes", purpose.getInternalTagCodes());
         json.put("links", tree.linksOf(purpose).stream().map(ConsentNoticeTreeService::toContract).toList());
         json.put("translations", purpose.getTranslations());
         return json;

@@ -104,7 +104,7 @@ public class ConsentNoticeChangesIntegrationTest extends AbstractControllerInteg
     public void renamedPurposeShowsAsOneRename() throws Exception {
         String liveUuid = publishFirst();
         String draft = cloneAndEdit(liveUuid, contract -> withPurpose(contract, purpose -> new PurposeContract(purpose.uuid(), "Screening",
-                purpose.categoryCode(), purpose.detail(), purpose.dataItemCodes(), purpose.orgDataItemUuids(), purpose.tagCodes(), purpose.links(), purpose.translations())));
+                purpose.categoryCode(), purpose.detail(), purpose.dataItemCodes(), purpose.orgDataItemUuids(), purpose.conditionCodes(), purpose.collectionMethodCodes(), purpose.internalTagCodes(), purpose.links(), purpose.translations())));
         String purposeUuid = firstPurposeUuid(draft);
 
         MvcResult result = mockMvc.perform(get(ROUTE + "/" + draft + "/changes")).andExpect(status().isOk())
@@ -128,7 +128,7 @@ public class ConsentNoticeChangesIntegrationTest extends AbstractControllerInteg
             List<String> codes = new ArrayList<>(purpose.dataItemCodes());
             codes.add("PHOTO_OF_YOUR_FACE");
             return new PurposeContract(purpose.uuid(), purpose.name(), purpose.categoryCode(), purpose.detail(), codes,
-                    purpose.orgDataItemUuids(), purpose.tagCodes(), purpose.links(), purpose.translations());
+                    purpose.orgDataItemUuids(), purpose.conditionCodes(), purpose.collectionMethodCodes(), purpose.internalTagCodes(), purpose.links(), purpose.translations());
         }));
 
         mockMvc.perform(get(ROUTE + "/" + draft + "/changes")).andExpect(status().isOk())
@@ -311,7 +311,7 @@ public class ConsentNoticeChangesIntegrationTest extends AbstractControllerInteg
             List<String> items = new ArrayList<>(purpose.orgDataItemUuids());
             items.add(itemUuid);
             return new PurposeContract(purpose.uuid(), purpose.name(), purpose.categoryCode(), purpose.detail(), purpose.dataItemCodes(),
-                    items, purpose.tagCodes(), purpose.links(), purpose.translations());
+                    items, purpose.conditionCodes(), purpose.collectionMethodCodes(), purpose.internalTagCodes(), purpose.links(), purpose.translations());
         });
     }
 

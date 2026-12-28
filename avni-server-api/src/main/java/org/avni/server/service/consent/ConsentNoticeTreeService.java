@@ -155,7 +155,9 @@ public class ConsentNoticeTreeService {
             purposeChanged |= set(purpose::getDisplayOrder, purpose::setDisplayOrder, order++);
             purposeChanged |= set(purpose::getDataItemCodes, purpose::setDataItemCodes, sentPurpose.dataItemCodes());
             purposeChanged |= set(purpose::getOrgDataItemUuids, purpose::setOrgDataItemUuids, sentPurpose.orgDataItemUuids());
-            purposeChanged |= set(purpose::getTagCodes, purpose::setTagCodes, sentPurpose.tagCodes());
+            purposeChanged |= set(purpose::getConditionCodes, purpose::setConditionCodes, sentPurpose.conditionCodes());
+            purposeChanged |= set(purpose::getCollectionMethodCodes, purpose::setCollectionMethodCodes, sentPurpose.collectionMethodCodes());
+            purposeChanged |= set(purpose::getInternalTagCodes, purpose::setInternalTagCodes, sentPurpose.internalTagCodes());
             if (sentPurpose.translations() != null)
                 purposeChanged |= set(purpose::getTranslations, purpose::setTranslations, new JsonObject(sentPurpose.translations()));
             purposeChanged |= set(purpose::isVoided, purpose::setVoided, false);
@@ -307,7 +309,8 @@ public class ConsentNoticeTreeService {
     public static ConsentNoticeTreeContract toContract(ConsentNoticeTree tree) {
         ConsentNoticeVersion version = tree.version();
         List<PurposeContract> purposes = tree.purposes().stream().map(purpose -> new PurposeContract(purpose.getUuid(), purpose.getName(),
-                purpose.getCategoryCode(), purpose.getDetail(), purpose.getDataItemCodes(), purpose.getOrgDataItemUuids(), purpose.getTagCodes(),
+                purpose.getCategoryCode(), purpose.getDetail(), purpose.getDataItemCodes(), purpose.getOrgDataItemUuids(), purpose.getConditionCodes(),
+                purpose.getCollectionMethodCodes(), purpose.getInternalTagCodes(),
                 tree.linksOf(purpose).stream().map(ConsentNoticeTreeService::toContract).toList(), purpose.getTranslations())).toList();
         List<RecipientContract> recipients = tree.recipients().stream().map(recipient -> new RecipientContract(recipient.getUuid(),
                 recipient.getTypeCode(), recipient.getNames(), recipient.getPurposeUuids(), recipient.getTranslations())).toList();

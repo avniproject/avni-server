@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static org.avni.server.service.consent.ConsentNoticeCodeCatalogue.*;
+
 /**
  * Reads a notice version as a {@link NoticeSnapshot} for the change check (avniproject/avni-server#1155), through
  * {@link ConsentNoticeTreeService#read(ConsentNoticeVersion)}: own organisation only, voided parts left out. It also
@@ -33,7 +35,8 @@ public class NoticeSnapshotBuilder {
 
     /**
      * @param snapshot the version as compared
-     * @param labels   English names by key: dataItems.&lt;CODE&gt;, tags.&lt;CODE&gt; and orgDataItems.&lt;uuid&gt;
+     * @param labels   English names by key: dataItems.&lt;CODE&gt;, conditions.&lt;CODE&gt;, collectionMethods.&lt;CODE&gt;,
+     *                 internalTags.&lt;CODE&gt; and orgDataItems.&lt;uuid&gt;
      * @param orgDataItemsModified when each organisation data item the version's purposes name was last saved, by
      *                             uuid. The items are edited in place, so this is how an edit after publishing shows.
      */
@@ -50,8 +53,10 @@ public class NoticeSnapshotBuilder {
         ConsentNoticeCodeCatalogue catalogue = treeService.catalogue(version);
         Map<String, String> labels = new HashMap<>();
         List<PurposeSnapshot> purposes = tree.purposes().stream().map(purpose -> {
-            purpose.getDataItemCodes().forEach(code -> labels.put("dataItems." + code, catalogue.label("dataItems", code)));
-            purpose.getTagCodes().forEach(code -> labels.put("tags." + code, catalogue.label("tags", code)));
+            putLabels(labels, catalogue, DATA_ITEMS, purpose.getDataItemCodes());
+            putLabels(labels, catalogue, CONDITIONS, purpose.getConditionCodes());
+            putLabels(labels, catalogue, COLLECTION_METHODS, purpose.getCollectionMethodCodes());
+            putLabels(labels, catalogue, INTERNAL_TAGS, purpose.getInternalTagCodes());
             return purposeOf(purpose, tree.linksOf(purpose));
         }).toList();
         Map<String, DateTime> modified = new HashMap<>();
@@ -66,11 +71,16 @@ public class NoticeSnapshotBuilder {
         return new Read(snapshot, labels, modified);
     }
 
+    private static void putLabels(Map<String, String> labels, ConsentNoticeCodeCatalogue catalogue, String list, List<String> codes) {
+        codes.forEach(code -> labels.put(list + "." + code, catalogue.label(list, code)));
+    }
+
     private static PurposeSnapshot purposeOf(ConsentNoticePurpose purpose, List<ConsentNoticePurposeLink> links) {
         Set<String> linkKeys = new LinkedHashSet<>();
         links.forEach(link -> linkKeys.add(ConsentNoticeTreeService.toContract(link).toString()));
         return new PurposeSnapshot(purpose.getUuid(), purpose.getName(), purpose.getCategoryCode(), purpose.getDetail(),
-                set(purpose.getDataItemCodes()), set(purpose.getOrgDataItemUuids()), set(purpose.getTagCodes()), linkKeys,
+                set(purpose.getDataItemCodes()), set(purpose.getOrgDataItemUuids()), set(purpose.getConditionCodes()),
+                set(purpose.getCollectionMethodCodes()), set(purpose.getInternalTagCodes()), linkKeys,
                 purpose.getTranslations() == null ? Map.of() : purpose.getTranslations());
     }
 

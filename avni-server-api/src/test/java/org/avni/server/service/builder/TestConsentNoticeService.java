@@ -70,7 +70,7 @@ public class TestConsentNoticeService {
         return new ConsentNoticeTreeContract(version, null, "HEALTH", "BEFORE_WE_REGISTER_YOU", 5, "YEARS", "LAST_VISIT",
                 List.of("FIELD_WORKER", "PHONE"), "STOP_NEW_AND_SERVICES", 30,
                 List.of(new ConsentNoticeTreeContract.PurposeContract(purposeUuid, "Screening and early detection", "SCREENING", null,
-                        List.of("FULL_NAME", "PHONE_NUMBER"), List.of(), List.of("ORAL_CANCER", "SCREENING"),
+                        List.of("FULL_NAME", "PHONE_NUMBER"), List.of(), List.of("ORAL_CANCER"), List.of(), List.of("SCREENING"),
                         List.of(new ConsentNoticeTreeContract.LinkContract(subjectTypeUuid, null, null)), null)),
                 List.of(new ConsentNoticeTreeContract.RecipientContract(UUID.randomUUID().toString(), "HEALTH_PROVIDER", "District hospital",
                         List.of(purposeUuid), null)));

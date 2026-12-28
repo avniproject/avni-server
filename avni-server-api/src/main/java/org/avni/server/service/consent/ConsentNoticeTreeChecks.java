@@ -26,8 +26,10 @@ import static org.avni.server.service.consent.NoticeSaveResult.*;
 public class ConsentNoticeTreeChecks {
     public static final int MAX_DETAIL = 160;
     public static final int MAX_NAME = 255;
-    private static final String CONDITIONS = "conditions";
-    private static final String DOMAIN_TAG_GROUP = "DOMAIN";
+    /**
+     * Why a save or bundle that still sends the one list of tags is refused: 19.0 replaced it with three.
+     */
+    static final String TAG_CODES_REPLACED = "tagCodes is no longer read: send conditionCodes, collectionMethodCodes and internalTagCodes instead";
 
     private final ConsentPersonalDataItemRepository dataItemRepository;
     private final OperationalTypeCheck operationalTypeCheck;
@@ -105,7 +107,10 @@ public class ConsentNoticeTreeChecks {
         if (purpose.detail() != null && purpose.detail().length() > MAX_DETAIL)
             result.problem(PURPOSE, uuid, label, "detail", String.format("The detail is longer than %d characters", MAX_DETAIL));
         code(result, catalogue, PURPOSE, uuid, label, "categoryCode", CATEGORIES, purpose.categoryCode(), "Category");
-        purpose.tagCodes().forEach(tag -> code(result, catalogue, PURPOSE, uuid, label, "tagCodes", TAGS, tag, "Tag"));
+        if (purpose.tagCodes() != null) result.problem(PURPOSE, uuid, label, "tagCodes", TAG_CODES_REPLACED);
+        purpose.conditionCodes().forEach(condition -> code(result, catalogue, PURPOSE, uuid, label, "conditionCodes", CONDITIONS, condition, "Condition or topic"));
+        purpose.collectionMethodCodes().forEach(method -> code(result, catalogue, PURPOSE, uuid, label, "collectionMethodCodes", COLLECTION_METHODS, method, "Collection or communication method"));
+        purpose.internalTagCodes().forEach(tag -> code(result, catalogue, PURPOSE, uuid, label, "internalTagCodes", INTERNAL_TAGS, tag, "Internal tag"));
         purpose.dataItemCodes().forEach(item -> code(result, catalogue, PURPOSE, uuid, label, "dataItemCodes", DATA_ITEMS, item, "Data item"));
         for (String itemUuid : purpose.orgDataItemUuids()) {
             ConsentPersonalDataItem item = dataItems.get(itemUuid);
@@ -117,11 +122,11 @@ public class ConsentNoticeTreeChecks {
         for (LinkContract link : purpose.links()) {
             problemOf(link, organisationId).ifPresent(problem -> result.problem(PURPOSE, uuid, label, "links", problem));
         }
-        if (catalogue.has(CATEGORIES, purpose.categoryCode()) && catalogue.placeholders(purpose.categoryCode()).contains(CONDITIONS)
-                && purpose.tagCodes().stream().noneMatch(tag -> catalogue.tagGroup(tag).map(DOMAIN_TAG_GROUP::equals).orElse(false))) {
+        if (catalogue.has(CATEGORIES, purpose.categoryCode()) && catalogue.placeholders(purpose.categoryCode()).contains("conditions")
+                && purpose.conditionCodes().isEmpty()) {
             String fallback = catalogue.englishText("notice.conditionsFallback").orElse("the conditions in this purpose");
-            result.warning(PURPOSE, uuid, label, "tagCodes", purpose.categoryCode(), null,
-                    String.format("add a condition tag, or the notice will say \"%s\"", fallback));
+            result.warning(PURPOSE, uuid, label, "conditionCodes", purpose.categoryCode(), null,
+                    String.format("choose at least one condition or topic, or the notice will say \"%s\"", fallback));
         }
         if (!ConsentNoticeTranslations.valid(purpose.translations()))
             result.problem(PURPOSE, uuid, label, "translations", ConsentNoticeTranslations.PROBLEM);

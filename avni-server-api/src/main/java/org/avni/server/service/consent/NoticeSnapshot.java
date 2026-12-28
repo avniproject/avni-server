@@ -26,7 +26,9 @@ public record NoticeSnapshot(String templateSetUuid,
                                   String detail,
                                   Set<String> dataItemCodes,
                                   Set<String> orgDataItemUuids,
-                                  Set<String> tagCodes,
+                                  Set<String> conditionCodes,
+                                  Set<String> collectionMethodCodes,
+                                  Set<String> internalTagCodes,
                                   Set<String> links,
                                   Map<String, Object> translations) {
     }

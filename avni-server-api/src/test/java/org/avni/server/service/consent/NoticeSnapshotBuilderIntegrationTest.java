@@ -109,7 +109,7 @@ public class NoticeSnapshotBuilderIntegrationTest extends AbstractControllerInte
         assertEquals("Checks at the camp", first.detail());
         assertEquals(Set.of("FULL_NAME"), first.dataItemCodes());
         assertEquals(Set.of(item.getUuid()), first.orgDataItemUuids());
-        assertEquals(Set.of("ORAL_CANCER"), first.tagCodes());
+        assertEquals(Set.of("ORAL_CANCER"), first.conditionCodes());
         assertEquals(1, first.links().size());
         assertEquals(screening.getTranslations(), first.translations());
         assertEquals(Set.of(), snapshot.purposes().get(1).links());
@@ -122,7 +122,7 @@ public class NoticeSnapshotBuilderIntegrationTest extends AbstractControllerInte
 
         assertEquals("Full name", read.labels().get("dataItems.FULL_NAME"));
         assertEquals("Phone number", read.labels().get("dataItems.PHONE_NUMBER"));
-        assertEquals("Oral cancer", read.labels().get("tags.ORAL_CANCER"));
+        assertEquals("Oral cancer", read.labels().get("conditions.ORAL_CANCER"));
         assertEquals("Ration shop visits", read.labels().get("orgDataItems." + item.getUuid()));
     }
 
@@ -176,7 +176,7 @@ public class NoticeSnapshotBuilderIntegrationTest extends AbstractControllerInte
         return versionRepository.save(created);
     }
 
-    private ConsentNoticePurpose purpose(String uuid, String name, int order, List<String> codes, List<String> orgItems, List<String> tags) {
+    private ConsentNoticePurpose purpose(String uuid, String name, int order, List<String> codes, List<String> orgItems, List<String> conditions) {
         ConsentNoticePurpose purpose = new ConsentNoticePurpose();
         purpose.setUuid(uuid);
         purpose.setConsentNoticeVersion(version);
@@ -185,7 +185,7 @@ public class NoticeSnapshotBuilderIntegrationTest extends AbstractControllerInte
         purpose.setDisplayOrder(order);
         purpose.setDataItemCodes(codes);
         purpose.setOrgDataItemUuids(orgItems);
-        purpose.setTagCodes(tags);
+        purpose.setConditionCodes(conditions);
         return purpose;
     }
 

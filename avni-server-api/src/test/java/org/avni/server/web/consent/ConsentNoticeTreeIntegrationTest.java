@@ -110,7 +110,7 @@ public class ConsentNoticeTreeIntegrationTest extends AbstractControllerIntegrat
         assertEquals("SCREENING", purpose.getCategoryCode());
         assertEquals(List.of("FULL_NAME"), purpose.getDataItemCodes());
         assertEquals(List.of(saved.item.getUuid()), purpose.getOrgDataItemUuids());
-        assertEquals(List.of("ORAL_CANCER"), purpose.getTagCodes());
+        assertEquals(List.of("ORAL_CANCER"), purpose.getConditionCodes());
         assertEquals("Jaanch", ((Map<?, ?>) ((Map<?, ?>) purpose.getTranslations().get("hi_IN")).get("name")).get("text"));
 
         List<ConsentNoticePurposeLink> links = linkRepository.findAllByConsentNoticeVersionAndOrganisationIdOrderByDisplayOrderAscIdAsc(version, organisationId);
@@ -186,7 +186,7 @@ public class ConsentNoticeTreeIntegrationTest extends AbstractControllerIntegrat
                 .andExpect(jsonPath("$.purposes[0].displayOrder").value(0))
                 .andExpect(jsonPath("$.purposes[0].dataItemCodes", contains("FULL_NAME")))
                 .andExpect(jsonPath("$.purposes[0].orgDataItemUuids", contains(saved.item.getUuid())))
-                .andExpect(jsonPath("$.purposes[0].tagCodes", contains("ORAL_CANCER")))
+                .andExpect(jsonPath("$.purposes[0].conditionCodes", contains("ORAL_CANCER")))
                 .andExpect(jsonPath("$.purposes[0].links[0].subjectTypeUuid").value(subjectType.getUuid()))
                 .andExpect(jsonPath("$.purposes[0].links[0].programUuid").value(nullValue()))
                 .andExpect(jsonPath("$.purposes[0].links[0].encounterTypeUuid").value(nullValue()))
@@ -203,7 +203,8 @@ public class ConsentNoticeTreeIntegrationTest extends AbstractControllerIntegrat
         assertEquals(List.of("uuid", "subjectTypeUuid", "status", "versionLabel", "versionOrder", "clonedFromUuid", "templateSetUuid", "publishedDateTime",
                 "publishedNoticeUuid", "reconsentRequired", "completeLanguages", "version", "domain", "headingCode", "retentionCount", "retentionUnit",
                 "retentionTrigger", "withdrawalChannels", "withdrawalEffect", "replyDays", "purposes", "recipients", "warnings"), List.copyOf(answer.keySet()));
-        assertEquals(List.of("uuid", "name", "categoryCode", "detail", "displayOrder", "dataItemCodes", "orgDataItemUuids", "tagCodes", "links", "translations"),
+        assertEquals(List.of("uuid", "name", "categoryCode", "detail", "displayOrder", "dataItemCodes", "orgDataItemUuids", "conditionCodes",
+                        "collectionMethodCodes", "internalTagCodes", "links", "translations"),
                 List.copyOf(((Map<?, ?>) ((List<?>) answer.get("purposes")).get(0)).keySet()));
         assertEquals(List.of("uuid", "typeCode", "names", "purposeUuids", "displayOrder", "translations"),
                 List.copyOf(((Map<?, ?>) ((List<?>) answer.get("recipients")).get(0)).keySet()));
@@ -212,16 +213,16 @@ public class ConsentNoticeTreeIntegrationTest extends AbstractControllerIntegrat
     @Test
     public void aDraftUsingARetiredOrPlaceholderCodeIsAnsweredWithWarnings() throws Exception {
         Saved saved = saveOneOfEach();
-        saved.purpose.setTagCodes(List.of("SCREENING"));
+        saved.purpose.setConditionCodes(List.of());
         purposeRepository.save(saved.purpose);
 
         mockMvc.perform(get(ROUTE + "/" + saved.version.getUuid())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.warnings", hasSize(1)))
                 .andExpect(jsonPath("$.warnings[0].elementType").value("purpose"))
                 .andExpect(jsonPath("$.warnings[0].elementUuid").value(saved.purpose.getUuid()))
-                .andExpect(jsonPath("$.warnings[0].field").value("tagCodes"))
+                .andExpect(jsonPath("$.warnings[0].field").value("conditionCodes"))
                 .andExpect(jsonPath("$.warnings[0].code").value("SCREENING"))
-                .andExpect(jsonPath("$.warnings[0].message").value("Purpose \"Screening and early detection\": add a condition tag, or the notice will say \"health problems\""));
+                .andExpect(jsonPath("$.warnings[0].message").value("Purpose \"Screening and early detection\": choose at least one condition or topic, or the notice will say \"health problems\""));
     }
 
     private record Saved(ConsentNoticeVersion version, ConsentNoticePurpose purpose, ConsentNoticePurposeLink link,
@@ -283,7 +284,7 @@ public class ConsentNoticeTreeIntegrationTest extends AbstractControllerIntegrat
         purpose.setCategoryCode("SCREENING");
         purpose.setDataItemCodes(List.of("FULL_NAME"));
         purpose.setOrgDataItemUuids(List.of(item.getUuid()));
-        purpose.setTagCodes(List.of("ORAL_CANCER"));
+        purpose.setConditionCodes(List.of("ORAL_CANCER"));
         purpose.setTranslations(new JsonObject().with("hi_IN", Map.of("name", Map.of("text", "Jaanch", "source", "Screening and early detection"))));
         purpose = purposeRepository.save(purpose);
 

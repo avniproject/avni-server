@@ -72,7 +72,7 @@ public class NoticeDocumentComposerTest {
     }
 
     @Test
-    public void purposeSaysCategoryDetailFormsItemsThenDisclosures() {
+    public void purposeSaysCategoryDetailFormsItemsThenCollectionMethods() {
         NoticeDocument document = compose(tree());
 
         assertEquals(List.of(
@@ -88,9 +88,10 @@ public class NoticeDocumentComposerTest {
     }
 
     @Test
-    public void conditionsComeFromDomainTagsOnly() {
+    public void conditionsComeFromTheConditionsListOnly() {
         ConsentNoticeTree tree = tree();
-        tree.purposes().get(0).setTagCodes(List.of("ORAL_CANCER", "PHOTOS_TAKEN"));
+        tree.purposes().get(0).setConditionCodes(List.of("ORAL_CANCER"));
+        tree.purposes().get(0).setInternalTagCodes(List.of("SCREENING"));
 
         assertEquals("We check you for early signs of: Oral cancer.", section(compose(tree), "Screening and early detection").paragraphs().get(0));
     }
@@ -99,9 +100,9 @@ public class NoticeDocumentComposerTest {
     public void aCategoryWhoseConditionsAllApplyJoinsThemWithAnd() {
         ConsentNoticeTree tree = tree();
         tree.purposes().get(0).setCategoryCode("CHRONIC_CARE");
-        tree.purposes().get(0).setTagCodes(List.of("HYPERTENSION", "DIABETES"));
+        tree.purposes().get(0).setConditionCodes(List.of("HYPERTENSION", "DIABETES"));
         tree.purposes().get(1).setCategoryCode("COUNSELLING");
-        tree.purposes().get(1).setTagCodes(List.of("HYPERTENSION", "ORAL_CANCER", "DIABETES"));
+        tree.purposes().get(1).setConditionCodes(List.of("HYPERTENSION", "ORAL_CANCER", "DIABETES"));
 
         NoticeDocument document = compose(tree);
 
@@ -114,33 +115,34 @@ public class NoticeDocumentComposerTest {
     @Test
     public void aCategoryWithoutConditionsJoinJoinsItsConditionsWithOr() {
         ConsentNoticeTree tree = tree();
-        tree.purposes().get(0).setTagCodes(List.of("ORAL_CANCER", "BREAST_CANCER", "CERVICAL_CANCER"));
+        tree.purposes().get(0).setConditionCodes(List.of("ORAL_CANCER", "BREAST_CANCER", "CERVICAL_CANCER"));
 
         assertEquals("We check you for early signs of: Oral cancer, Breast cancer or Cervical cancer.",
                 section(compose(tree), "Screening and early detection").paragraphs().get(0));
     }
 
     @Test
-    public void conditionsFallBackWhenNoDomainTag() {
+    public void conditionsFallBackWhenThePurposeNamesNone() {
         ConsentNoticeTree tree = tree();
-        tree.purposes().get(0).setTagCodes(List.of("SCREENING", "HEALTH_DATA"));
+        tree.purposes().get(0).setConditionCodes(List.of());
 
         assertEquals("We check you for early signs of: health problems.",
                 section(compose(tree), "Screening and early detection").paragraphs().get(0));
     }
 
     @Test
-    public void onlyDisclosureTagsAddASentence() {
+    public void internalTagsNeverReachTheNotice() {
         ConsentNoticeTree tree = tree();
-        tree.purposes().get(0).setTagCodes(List.of("ORAL_CANCER", "HEALTH_DATA", "DOCUMENT_SCANNED"));
+        tree.purposes().get(0).setCollectionMethodCodes(List.of());
+        tree.purposes().get(0).setInternalTagCodes(List.of("HEALTH_DATA", "DOCUMENT_SCANNED"));
 
         assertEquals(2, section(compose(tree), "Screening and early detection").paragraphs().size());
     }
 
     @Test
-    public void aDisclosureSentenceCanNameTheStaff() {
+    public void aCollectionMethodsSentenceCanNameTheStaff() {
         ConsentNoticeTree tree = tree();
-        tree.purposes().get(0).setTagCodes(List.of("AUTOMATIC_RISK_SCORE"));
+        tree.purposes().get(0).setCollectionMethodCodes(List.of("AUTOMATIC_RISK_SCORE"));
 
         assertEquals("The app works out a risk score from your answers. Your ASHA checks it.",
                 section(compose(tree), "Screening and early detection").paragraphs().get(2));
@@ -149,7 +151,7 @@ public class NoticeDocumentComposerTest {
     @Test
     public void formsAreNamedWithTheOrganisationsTranslations() {
         // notice.v1 names no forms since it dropped notice.covers; a set that fills {{forms}} still gets them translated
-        english.put("notice.information", "Information from {{forms}}: {{items}}.");
+        english.put("notice.information", "Information from {{forms}}: {{dataItems}}.");
         Translation translation = new Translation();
         translation.setLanguage(Locale.en);
         translation.setTranslationJson(new JsonObject(Map.of("Pregnancy", "Pregnancy programme", "Person", " ")));
@@ -376,7 +378,7 @@ public class NoticeDocumentComposerTest {
         assertEquals("unless a law requires us to keep it longer", english.get("notice.law"));
         compose(tree());
 
-        english.put("retentionSentence.LAST_VISIT.YEARS", "We keep your information for {{count}} years after your last visit.");
+        english.put("retentionSentence.LAST_VISIT.YEARS", "We keep your information for {{retentionPeriod}} years after your last visit.");
         BadRequestError error = assertThrows(BadRequestError.class, () -> compose(tree()));
 
         assertEquals("Avni's wording set notice.v1 (en) doesn't say that a law may require keeping information longer: " +
@@ -386,7 +388,7 @@ public class NoticeDocumentComposerTest {
     @Test
     public void aSetWithoutALawSentenceIsPublishedAsItWasBeforeNoticeLaw() {
         english.remove("notice.law");
-        english.put("retentionSentence.LAST_VISIT.YEARS", "We keep your information for {{count}} years after your last visit.");
+        english.put("retentionSentence.LAST_VISIT.YEARS", "We keep your information for {{retentionPeriod}} years after your last visit.");
 
         NoticeDocument document = compose(tree());
 
@@ -650,10 +652,10 @@ public class NoticeDocumentComposerTest {
 
         ConsentNoticePurpose screeningPurpose = purpose(version, idBase + 5, "purpose-1", "Screening and early detection", "SCREENING", null, 1,
                 List.of("FULL_NAME", "AGE_OR_DATE_OF_BIRTH", "PHONE_NUMBER"), List.of("item-1"),
-                List.of("ORAL_CANCER", "BREAST_CANCER", "SCREENING", "HEALTH_DATA", "PHOTOS_TAKEN"));
+                List.of("ORAL_CANCER", "BREAST_CANCER"), List.of("PHOTOS_TAKEN"), List.of("SCREENING", "HEALTH_DATA"));
         ConsentNoticePurpose referral = purpose(version, idBase + 6, "purpose-2", "Referral and follow-up", "REFERRAL_FOLLOWUP",
                 "We may refer you to the district hospital.", 2, List.of("FULL_NAME", "PHONE_NUMBER"), List.of(),
-                List.of("REFERRAL", "PHONE_CALLS", "HOME_VISITS"));
+                List.of(), List.of("PHONE_CALLS", "HOME_VISITS"), List.of("REFERRAL"));
 
         Map<String, List<ConsentNoticePurposeLink>> links = new LinkedHashMap<>();
         links.put("purpose-1", List.of(link(screeningPurpose, idBase + 7, person, null, null, 1), link(screeningPurpose, idBase + 8, null, null, screening, 2)));
@@ -666,7 +668,8 @@ public class NoticeDocumentComposerTest {
     }
 
     private static ConsentNoticePurpose purpose(ConsentNoticeVersion version, long id, String uuid, String name, String category, String detail,
-                                                int displayOrder, List<String> items, List<String> orgItems, List<String> tags) {
+                                                int displayOrder, List<String> items, List<String> orgItems,
+                                                List<String> conditions, List<String> collectionMethods, List<String> internalTags) {
         ConsentNoticePurpose purpose = new ConsentNoticePurpose();
         purpose.setId(id);
         purpose.setUuid(uuid);
@@ -677,7 +680,9 @@ public class NoticeDocumentComposerTest {
         purpose.setDisplayOrder(displayOrder);
         purpose.setDataItemCodes(items);
         purpose.setOrgDataItemUuids(orgItems);
-        purpose.setTagCodes(tags);
+        purpose.setConditionCodes(conditions);
+        purpose.setCollectionMethodCodes(collectionMethods);
+        purpose.setInternalTagCodes(internalTags);
         return purpose;
     }
 

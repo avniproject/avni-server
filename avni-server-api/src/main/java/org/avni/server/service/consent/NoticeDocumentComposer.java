@@ -89,8 +89,8 @@ public class NoticeDocumentComposer {
             values.put("org", contactText("publicName"));
             values.put("staff", contactText("staffTerm"));
             values.put("label", label);
-            values.put("count", version.getRetentionCount() == null ? null : String.valueOf(version.getRetentionCount()));
-            values.put("days", version.getReplyDays() == null ? null : String.valueOf(version.getReplyDays()));
+            values.put("retentionPeriod", version.getRetentionCount() == null ? null : String.valueOf(version.getRetentionCount()));
+            values.put("replyDays", version.getReplyDays() == null ? null : String.valueOf(version.getReplyDays()));
             values.put("channels", wording.joinOr(version.getWithdrawalChannels().stream()
                     .map(channel -> wording.render("withdrawalChannelPhrase." + channel, values)).toList()));
             values.put("effect", effect());
@@ -162,24 +162,20 @@ public class NoticeDocumentComposer {
             String categoryKey = "categorySentence." + purpose.getCategoryCode();
             if (wording.text(categoryKey).contains("{{conditions}}")) purposeValues.put("conditions", conditions(purpose));
             purposeValues.put("forms", wording.joinList(tree.linksOf(purpose).stream().map(this::formOf).toList()));
-            purposeValues.put("items", wording.joinList(dataItems(purpose)));
+            purposeValues.put("dataItems", wording.joinList(dataItems(purpose)));
 
             List<String> paragraphs = new ArrayList<>();
             paragraphs.add(wording.render(categoryKey, purposeValues));
             String detail = elementText(purpose.getDetail(), purpose.getTranslations(), "purpose", purpose.getName(), "detail");
             if (detail != null && !detail.isBlank()) paragraphs.add(detail);
             paragraphs.add(wording.render("notice.information", purposeValues));
-            for (String tag : purpose.getTagCodes()) {
-                if (Boolean.TRUE.equals(wording.tagAttribute(tag, "disclosure")))
-                    paragraphs.add(wording.render("disclosureSentence." + tag, purposeValues));
-            }
+            for (String method : purpose.getCollectionMethodCodes())
+                paragraphs.add(wording.render("collectionMethodSentence." + method, purposeValues));
             return section(purposeName(purpose), paragraphs, List.of());
         }
 
         private String conditions(ConsentNoticePurpose purpose) {
-            List<String> conditions = purpose.getTagCodes().stream()
-                    .filter(tag -> "DOMAIN".equals(wording.tagAttribute(tag, "group")))
-                    .map(tag -> wording.text("tags." + tag)).toList();
+            List<String> conditions = purpose.getConditionCodes().stream().map(condition -> wording.text("conditions." + condition)).toList();
             if (conditions.isEmpty()) return wording.render("notice.conditionsFallback", values);
             // A category whose conditions all apply (managing hypertension and diabetes) says so with "and"; others offer them with "or"
             return "and".equals(wording.categoryAttribute(purpose.getCategoryCode(), "conditionsJoin"))
@@ -199,9 +195,9 @@ public class NoticeDocumentComposer {
 
         private String recipientSentence(ConsentNoticeRecipient recipient) {
             Map<String, String> recipientValues = new HashMap<>(values);
-            recipientValues.put("names", elementText(recipient.getNames(), recipient.getTranslations(), "recipient", recipient.getNames(), "names"));
+            recipientValues.put("recipientNames", elementText(recipient.getNames(), recipient.getTranslations(), "recipient", recipient.getNames(), "names"));
             Set<String> served = new HashSet<>(recipient.getPurposeUuids());
-            recipientValues.put("purposes", wording.joinList(tree.purposes().stream()
+            recipientValues.put("recipientPurposes", wording.joinList(tree.purposes().stream()
                     .filter(purpose -> served.contains(purpose.getUuid())).map(this::purposeName).toList()));
             return wording.render("recipientSentence." + recipient.getTypeCode(), recipientValues);
         }

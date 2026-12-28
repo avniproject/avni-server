@@ -499,7 +499,7 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
         treeService.save(draft.getUuid(), new org.avni.server.web.request.consent.ConsentNoticeTreeContract(tree.version(), null, tree.domain(), tree.headingCode(),
                 tree.retentionCount(), tree.retentionUnit(), tree.retentionTrigger(), tree.withdrawalChannels(), tree.withdrawalEffect(), tree.replyDays(),
                 List.of(new org.avni.server.web.request.consent.ConsentNoticeTreeContract.PurposeContract(purpose.uuid(), purpose.name(), purpose.categoryCode(),
-                        null, purpose.dataItemCodes(), List.of(dataItem()), purpose.tagCodes(),
+                        null, purpose.dataItemCodes(), List.of(dataItem()), purpose.conditionCodes(), purpose.collectionMethodCodes(), purpose.internalTagCodes(),
                         List.of(new org.avni.server.web.request.consent.ConsentNoticeTreeContract.LinkContract(null, pregnancy.getUuid(), null),
                                 new org.avni.server.web.request.consent.ConsentNoticeTreeContract.LinkContract(null, null, visit.getUuid())), null)),
                 tree.recipients()));

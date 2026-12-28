@@ -192,7 +192,7 @@ public class NoticePublishTextIntegrationTest extends AbstractControllerIntegrat
     public void publishFailsWhenTheRetentionSentenceDropsTheLawSentence() throws Exception {
         JsonObject bad = TestConsentNoticeService.noticeV1();
         bad.put("name", "notice.v1-no-law");
-        language(bad).put("retentionSentence.LAST_VISIT.YEARS", "We keep your information for {{count}} years after your last visit. After that we delete it.");
+        language(bad).put("retentionSentence.LAST_VISIT.YEARS", "We keep your information for {{retentionPeriod}} years after your last visit. After that we delete it.");
 
         String message = publishOn(bad);
 

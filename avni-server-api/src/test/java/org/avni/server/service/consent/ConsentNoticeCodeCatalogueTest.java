@@ -33,11 +33,12 @@ public class ConsentNoticeCodeCatalogueTest {
         assertTrue(catalogue.has(ConsentNoticeCodeCatalogue.CATEGORIES, "SCREENING"));
         assertFalse(catalogue.has(ConsentNoticeCodeCatalogue.RECIPIENT_TYPES, "TECH_PROVIDER"));
         assertEquals("Health provider", catalogue.label(ConsentNoticeCodeCatalogue.RECIPIENT_TYPES, "HEALTH_PROVIDER"));
-        assertEquals("MADE_UP", catalogue.label(ConsentNoticeCodeCatalogue.TAGS, "MADE_UP"));
+        assertEquals("MADE_UP", catalogue.label(ConsentNoticeCodeCatalogue.INTERNAL_TAGS, "MADE_UP"));
         assertTrue(catalogue.has(ConsentNoticeCodeCatalogue.HEADING, "BEFORE_WE_REGISTER_YOU"));
         assertFalse(catalogue.has(ConsentNoticeCodeCatalogue.HEADING, "MADE_UP"));
         assertEquals(List.of("conditions"), catalogue.placeholders("SCREENING"));
-        assertEquals(Optional.of("DOMAIN"), catalogue.tagGroup("ORAL_CANCER"));
+        assertTrue(catalogue.has(ConsentNoticeCodeCatalogue.CONDITIONS, "ORAL_CANCER"));
+        assertEquals(Set.of("PROCESSING_METHOD", "CONTACT_METHOD"), catalogue.groups(ConsentNoticeCodeCatalogue.COLLECTION_METHODS));
         assertTrue(catalogue.dataItemGroups().contains("SOCIAL_AND_ECONOMIC"));
         assertTrue(catalogue.domainSample("HEALTH").isPresent());
     }
@@ -45,11 +46,11 @@ public class ConsentNoticeCodeCatalogueTest {
     @Test
     public void aRetiredCodeNamesItsReplacement() {
         Map<String, Object> structure = new LinkedHashMap<>();
-        structure.put("tags", Map.of("OLD_TAG", Map.of("deprecatedIn", "notice.v2", "replacedBy", "NEW_TAG"), "NEW_TAG", Map.of()));
-        ConsentNoticeCodeCatalogue retiring = ConsentNoticeCodeCatalogue.of("notice.v2", structure, Map.of("tags.OLD_TAG", "Old tag", "tags.NEW_TAG", "New tag"));
+        structure.put("internalTags", Map.of("OLD_TAG", Map.of("deprecatedIn", "notice.v2", "replacedBy", "NEW_TAG"), "NEW_TAG", Map.of()));
+        ConsentNoticeCodeCatalogue retiring = ConsentNoticeCodeCatalogue.of("notice.v2", structure, Map.of("internalTags.OLD_TAG", "Old tag", "internalTags.NEW_TAG", "New tag"));
 
-        assertTrue(retiring.retired("tags", "OLD_TAG"));
-        assertFalse(retiring.retired("tags", "NEW_TAG"));
-        assertEquals(Optional.of("NEW_TAG"), retiring.replacedBy("tags", "OLD_TAG"));
+        assertTrue(retiring.retired("internalTags", "OLD_TAG"));
+        assertFalse(retiring.retired("internalTags", "NEW_TAG"));
+        assertEquals(Optional.of("NEW_TAG"), retiring.replacedBy("internalTags", "OLD_TAG"));
     }
 }

@@ -1,6 +1,7 @@
 package org.avni.server.web.request.consent;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import org.avni.server.domain.JsonObject;
 
 import java.util.List;
@@ -31,16 +32,28 @@ public record ConsentNoticeTreeContract(Integer version,
 
     /**
      * translations null or absent keeps what is stored: 19.0 has no screen to edit them.
+     *
+     * @param tagCodes the one list the three code lists replaced. It is read only so a page or bundle that still sends
+     *                 it is refused (ConsentNoticeTreeChecks) and its codes aren't lost; it is never written.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record PurposeContract(String uuid, String name, String categoryCode, String detail,
-                                  List<String> dataItemCodes, List<String> orgDataItemUuids, List<String> tagCodes,
-                                  List<LinkContract> links, JsonObject translations) {
+                                  List<String> dataItemCodes, List<String> orgDataItemUuids, List<String> conditionCodes,
+                                  List<String> collectionMethodCodes, List<String> internalTagCodes,
+                                  List<LinkContract> links, JsonObject translations, @JsonInclude(JsonInclude.Include.NON_NULL) Object tagCodes) {
         public PurposeContract {
             dataItemCodes = dataItemCodes == null ? List.of() : dataItemCodes;
             orgDataItemUuids = orgDataItemUuids == null ? List.of() : orgDataItemUuids;
-            tagCodes = tagCodes == null ? List.of() : tagCodes;
+            conditionCodes = conditionCodes == null ? List.of() : conditionCodes;
+            collectionMethodCodes = collectionMethodCodes == null ? List.of() : collectionMethodCodes;
+            internalTagCodes = internalTagCodes == null ? List.of() : internalTagCodes;
             links = links == null ? List.of() : links;
+        }
+
+        public PurposeContract(String uuid, String name, String categoryCode, String detail, List<String> dataItemCodes, List<String> orgDataItemUuids,
+                               List<String> conditionCodes, List<String> collectionMethodCodes, List<String> internalTagCodes,
+                               List<LinkContract> links, JsonObject translations) {
+            this(uuid, name, categoryCode, detail, dataItemCodes, orgDataItemUuids, conditionCodes, collectionMethodCodes, internalTagCodes, links, translations, null);
         }
     }
 

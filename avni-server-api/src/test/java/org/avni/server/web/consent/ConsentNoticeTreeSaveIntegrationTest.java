@@ -149,7 +149,7 @@ public class ConsentNoticeTreeSaveIntegrationTest extends AbstractControllerInte
         String draft = newDraft();
         Map<String, Object> bad = purpose("p1", "Screening and early detection", 0);
         bad.put("detail", "x".repeat(161));
-        bad.put("tagCodes", List.of("MADE_UP"));
+        bad.put("internalTagCodes", List.of("MADE_UP"));
         Map<String, Object> request = body(0, bad);
         request.put("replyDays", 91);
 
@@ -157,7 +157,7 @@ public class ConsentNoticeTreeSaveIntegrationTest extends AbstractControllerInte
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("The notice can't be saved: Reply days must be from 1 to 90; " +
                         "Purpose \"Screening and early detection\": the detail is longer than 160 characters; " +
-                        "Purpose \"Screening and early detection\": tag: MADE_UP isn't in Avni's wording set notice.v1"))
+                        "Purpose \"Screening and early detection\": internal tag: MADE_UP isn't in Avni's wording set notice.v1"))
                 .andExpect(jsonPath("$.problems", hasSize(3)))
                 .andExpect(jsonPath("$.problems[0].elementType").value("notice"))
                 .andExpect(jsonPath("$.problems[0].elementUuid").value(nullValue()))
@@ -167,8 +167,43 @@ public class ConsentNoticeTreeSaveIntegrationTest extends AbstractControllerInte
                 .andExpect(jsonPath("$.problems[1].elementUuid").value("p1"))
                 .andExpect(jsonPath("$.problems[1].field").value("detail"))
                 .andExpect(jsonPath("$.problems[1].message").value("The detail is longer than 160 characters"))
-                .andExpect(jsonPath("$.problems[2].field").value("tagCodes"))
-                .andExpect(jsonPath("$.problems[2].message").value("Tag: MADE_UP isn't in Avni's wording set notice.v1"));
+                .andExpect(jsonPath("$.problems[2].field").value("internalTagCodes"))
+                .andExpect(jsonPath("$.problems[2].message").value("Internal tag: MADE_UP isn't in Avni's wording set notice.v1"));
+    }
+
+    @Test
+    public void theThreeListsAreStoredApart() throws Exception {
+        String draft = newDraft();
+
+        Map<?, ?> saved = put(draft, body(0, purpose("p1", "Screening", 0)), 200);
+
+        Map<?, ?> purpose = (Map<?, ?>) ((List<?>) saved.get("purposes")).get(0);
+        assertEquals(List.of("ORAL_CANCER"), purpose.get("conditionCodes"));
+        assertEquals(List.of("PHOTOS_TAKEN"), purpose.get("collectionMethodCodes"));
+        assertEquals(List.of("SCREENING"), purpose.get("internalTagCodes"));
+        assertEquals("[\"ORAL_CANCER\"] [\"PHOTOS_TAKEN\"] [\"SCREENING\"]", jdbcTemplate.queryForObject(
+                "select concat_ws(' ', condition_codes, collection_method_codes, internal_tag_codes) from consent_notice_purpose where uuid = 'p1'", String.class));
+    }
+
+    /**
+     * An open page from before the change still sends the one list: dropping it would save the purpose without its codes.
+     */
+    @Test
+    public void aSaveThatStillSendsTagCodesIsRefusedAndSavesNothing() throws Exception {
+        String draft = newDraft();
+        put(draft, body(0, purpose("p1", "Screening", 0)), 200);
+        Map<String, Object> old = purpose("p1", "Screening", 0);
+        old.remove("conditionCodes");
+        old.remove("collectionMethodCodes");
+        old.remove("internalTagCodes");
+        old.put("tagCodes", List.of("ORAL_CANCER"));
+
+        perform("PUT", ROUTE + "/" + draft, body(1, old)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.problems", hasSize(1)))
+                .andExpect(jsonPath("$.problems[0].field").value("tagCodes"))
+                .andExpect(jsonPath("$.problems[0].message").value("tagCodes is no longer read: send conditionCodes, collectionMethodCodes and internalTagCodes instead"));
+
+        assertEquals("[\"ORAL_CANCER\"]", jdbcTemplate.queryForObject("select condition_codes::text from consent_notice_purpose where uuid = 'p1'", String.class));
     }
 
     @Test
@@ -188,8 +223,8 @@ public class ConsentNoticeTreeSaveIntegrationTest extends AbstractControllerInte
     public void retiredCodeIsAcceptedWithAWarningNamingItsReplacement() throws Exception {
         JsonObject retiring = TestConsentNoticeService.noticeV1();
         retiring.put("name", "notice.v2");
-        Map<String, Object> tags = (Map<String, Object>) ((Map<String, Object>) retiring.get("structure")).get("tags");
-        tags.put("ORAL_CANCER", Map.of("group", "DOMAIN", "disclosure", false, "deprecatedIn", "notice.v2", "replacedBy", "BREAST_CANCER"));
+        Map<String, Object> conditions = (Map<String, Object>) ((Map<String, Object>) retiring.get("structure")).get("conditions");
+        conditions.put("ORAL_CANCER", Map.of("deprecatedIn", "notice.v2", "replacedBy", "BREAST_CANCER"));
         testConsentNoticeService.releaseSet(retiring, organisationData.getUser());
         String draft = newDraft();
 
@@ -200,7 +235,7 @@ public class ConsentNoticeTreeSaveIntegrationTest extends AbstractControllerInte
         Map<?, ?> warning = (Map<?, ?>) warnings.get(0);
         assertEquals("purpose", warning.get("elementType"));
         assertEquals("p1", warning.get("elementUuid"));
-        assertEquals("tagCodes", warning.get("field"));
+        assertEquals("conditionCodes", warning.get("field"));
         assertEquals("ORAL_CANCER", warning.get("code"));
         assertEquals("BREAST_CANCER", warning.get("replacedBy"));
         assertEquals("Purpose \"Screening\": \"Oral cancer\" is retired; use \"Breast cancer\" instead", warning.get("message"));
@@ -440,7 +475,9 @@ public class ConsentNoticeTreeSaveIntegrationTest extends AbstractControllerInte
         purpose.put("displayOrder", displayOrder);
         purpose.put("dataItemCodes", List.of("FULL_NAME", "PHONE_NUMBER"));
         purpose.put("orgDataItemUuids", List.of());
-        purpose.put("tagCodes", List.of("ORAL_CANCER"));
+        purpose.put("conditionCodes", List.of("ORAL_CANCER"));
+        purpose.put("collectionMethodCodes", List.of("PHOTOS_TAKEN"));
+        purpose.put("internalTagCodes", List.of("SCREENING"));
         purpose.put("links", List.of(Map.of("subjectTypeUuid", subjectType.getUuid())));
         return purpose;
     }

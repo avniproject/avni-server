@@ -188,7 +188,7 @@ public class ConsentNoticeOrganisationIsolationIntegrationTest extends AbstractC
         var withItem = new org.avni.server.web.request.consent.ConsentNoticeTreeContract(0, null, tree.domain(), tree.headingCode(), tree.retentionCount(),
                 tree.retentionUnit(), tree.retentionTrigger(), tree.withdrawalChannels(), tree.withdrawalEffect(), tree.replyDays(),
                 java.util.List.of(new org.avni.server.web.request.consent.ConsentNoticeTreeContract.PurposeContract(purpose.uuid(), purpose.name(),
-                        purpose.categoryCode(), null, purpose.dataItemCodes(), java.util.List.of("b-item"), purpose.tagCodes(), purpose.links(), null)),
+                        purpose.categoryCode(), null, purpose.dataItemCodes(), java.util.List.of("b-item"), purpose.conditionCodes(), purpose.collectionMethodCodes(), purpose.internalTagCodes(), purpose.links(), null)),
                 tree.recipients());
         mockMvc.perform(MockMvcRequestBuilders.put(ROUTE + "/" + aDraft.getUuid()).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(withItem)))
                 .andExpect(status().isBadRequest())

@@ -18,7 +18,7 @@ public class NoticeTemplateRendererTest {
     public void replacesEveryKnownToken() {
         assertEquals("Asha asks", renderer.render("notice.opening", "{{org}} asks", Map.of("org", "Asha")));
         assertEquals("Asha asks Asha", renderer.render("notice.opening", "{{org}} asks {{org}}", Map.of("org", "Asha")));
-        assertEquals("Asha, 30 days", renderer.render("notice.rights", "{{org}}, {{days}} days", Map.of("org", "Asha", "days", "30")));
+        assertEquals("Asha, 30 days", renderer.render("notice.rights", "{{org}}, {{replyDays}} days", Map.of("org", "Asha", "replyDays", "30")));
     }
 
     @Test
@@ -44,8 +44,8 @@ public class NoticeTemplateRendererTest {
     @Test
     public void knownTokenWithoutAValueIsRefused() {
         BadRequestError error = assertThrows(BadRequestError.class,
-                () -> renderer.render("notice.opening", "Reply in {{days}} days", Map.of("org", "Asha")));
-        assertTrue(error.getMessage(), error.getMessage().contains("{{days}}"));
+                () -> renderer.render("notice.opening", "Reply in {{replyDays}} days", Map.of("org", "Asha")));
+        assertTrue(error.getMessage(), error.getMessage().contains("{{replyDays}}"));
         assertTrue(error.getMessage(), error.getMessage().contains("notice.opening"));
         assertTrue(error.getMessage(), error.getMessage().contains("can't be filled there"));
     }
@@ -53,10 +53,10 @@ public class NoticeTemplateRendererTest {
     @Test
     public void nullValueCountsAsMissing() {
         Map<String, String> values = new HashMap<>();
-        values.put("names", null);
+        values.put("recipientNames", null);
         BadRequestError error = assertThrows(BadRequestError.class,
-                () -> renderer.render("recipientSentence.GOVERNMENT", "The department ({{names}})", values));
-        assertTrue(error.getMessage(), error.getMessage().contains("{{names}}"));
+                () -> renderer.render("recipientSentence.GOVERNMENT", "The department ({{recipientNames}})", values));
+        assertTrue(error.getMessage(), error.getMessage().contains("{{recipientNames}}"));
     }
 
     @Test

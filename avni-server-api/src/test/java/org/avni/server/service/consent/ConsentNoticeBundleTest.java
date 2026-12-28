@@ -253,27 +253,46 @@ public class ConsentNoticeBundleTest extends AbstractControllerIntegrationTest {
         Map<String, String> bundle = exportADraftWithPurpose();
         JsonObject retiring = TestConsentNoticeService.noticeV1();
         retiring.put("name", "notice.v2");
-        ((Map<String, Object>) ((Map<String, Object>) retiring.get("structure")).get("tags"))
-                .put("ORAL_CANCER", Map.of("group", "DOMAIN", "disclosure", false, "deprecatedIn", "notice.v2", "replacedBy", "BREAST_CANCER"));
+        ((Map<String, Object>) ((Map<String, Object>) retiring.get("structure")).get("conditions"))
+                .put("ORAL_CANCER", Map.of("deprecatedIn", "notice.v2", "replacedBy", "BREAST_CANCER"));
         testConsentNoticeService.releaseSet(retiring, null);
         TestDataSetupService.TestOrganisationData c = destination();
 
         upload(bundle);
 
         setUser(userRepository.getDefaultSuperAdmin());
-        assertEquals("[\"ORAL_CANCER\", \"SCREENING\"]", jdbcTemplate.queryForObject("select tag_codes::text from consent_notice_purpose where uuid = 'a-p1' and organisation_id = ?", String.class, c.getOrganisationId()));
+        assertEquals("[\"ORAL_CANCER\"]", jdbcTemplate.queryForObject("select condition_codes::text from consent_notice_purpose where uuid = 'a-p1' and organisation_id = ?", String.class, c.getOrganisationId()));
     }
 
     @Test
     public void codeMissingFromTheDestinationsSetRefusesTheFileNamingIt() throws Exception {
         Map<String, String> bundle = exportADraftWithPurpose();
-        bundle.put("consentNoticeElements.json", bundle.get("consentNoticeElements.json").replace("\"ORAL_CANCER\"", "\"GONE_TAG\""));
+        bundle.put("consentNoticeElements.json", bundle.get("consentNoticeElements.json").replace("\"ORAL_CANCER\"", "\"GONE_CONDITION\""));
         TestDataSetupService.TestOrganisationData c = destination();
         bundleService().saveDataItemsFromBundle(items(bundle));
 
         BadRequestError refused = assertThrows(BadRequestError.class, () -> bundleService().saveElementsFromBundle(elements(bundle)));
 
-        assertEquals("consentNoticeElements.json can't be merged into the Person notice draft: Purpose \"Rations\": tag: GONE_TAG isn't in Avni's wording set notice.v1", refused.getMessage());
+        assertEquals("consentNoticeElements.json can't be merged into the Person notice draft: Purpose \"Rations\": condition or topic: GONE_CONDITION isn't in Avni's wording set notice.v1", refused.getMessage());
+        setUser(userRepository.getDefaultSuperAdmin());
+        assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from consent_notice_purpose where organisation_id = ?", Integer.class, c.getOrganisationId()));
+    }
+
+    /**
+     * A bundle from before the one list of tags became three: its codes would otherwise be dropped in silence.
+     */
+    @Test
+    public void aBundleWithTheOldTagCodesIsRefusedSayingWhatReplacedThem() throws Exception {
+        Map<String, String> bundle = exportADraftWithPurpose();
+        assertFalse(bundle.get("consentNoticeElements.json").contains("tagCodes"));
+        bundle.put("consentNoticeElements.json", bundle.get("consentNoticeElements.json").replace("\"internalTagCodes\"", "\"tagCodes\""));
+        TestDataSetupService.TestOrganisationData c = destination();
+        bundleService().saveDataItemsFromBundle(items(bundle));
+
+        BadRequestError refused = assertThrows(BadRequestError.class, () -> bundleService().saveElementsFromBundle(elements(bundle)));
+
+        assertEquals("consentNoticeElements.json can't be merged into the Person notice draft: Purpose \"Rations\": tagCodes is no longer read: " +
+                "send conditionCodes, collectionMethodCodes and internalTagCodes instead", refused.getMessage());
         setUser(userRepository.getDefaultSuperAdmin());
         assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from consent_notice_purpose where organisation_id = ?", Integer.class, c.getOrganisationId()));
     }
@@ -403,7 +422,7 @@ public class ConsentNoticeBundleTest extends AbstractControllerIntegrationTest {
         treeService.save(draft.getUuid(), new ConsentNoticeTreeContract(0, null, tree.domain(), tree.headingCode(), tree.retentionCount(), tree.retentionUnit(),
                 tree.retentionTrigger(), tree.withdrawalChannels(), tree.withdrawalEffect(), tree.replyDays(),
                 List.of(new ConsentNoticeTreeContract.PurposeContract("a-p1", "Rations", purpose.categoryCode(), null, purpose.dataItemCodes(), List.of("a-item"),
-                        purpose.tagCodes(), purpose.links(), new JsonObject().with("hi_IN", Map.of("name", Map.of("text", "Rashan", "source", "Rations"))))),
+                        purpose.conditionCodes(), purpose.collectionMethodCodes(), purpose.internalTagCodes(), purpose.links(), new JsonObject().with("hi_IN", Map.of("name", Map.of("text", "Rashan", "source", "Rations"))))),
                 List.of(new ConsentNoticeTreeContract.RecipientContract("a-r1", "HEALTH_PROVIDER", "District hospital", List.of("a-p1"), null))));
         return export(a);
     }

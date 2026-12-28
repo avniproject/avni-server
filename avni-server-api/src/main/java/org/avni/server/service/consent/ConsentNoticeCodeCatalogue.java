@@ -10,7 +10,18 @@ import java.util.*;
  */
 public class ConsentNoticeCodeCatalogue {
     public static final String CATEGORIES = "categories";
-    public static final String TAGS = "tags";
+    /**
+     * What a purpose's category sentence names in {{conditions}}.
+     */
+    public static final String CONDITIONS = "conditions";
+    /**
+     * How information is collected or people are contacted: each one adds its own sentence to the notice.
+     */
+    public static final String COLLECTION_METHODS = "collectionMethods";
+    /**
+     * Labels for the organisation's own use: never printed in the notice.
+     */
+    public static final String INTERNAL_TAGS = "internalTags";
     public static final String DATA_ITEMS = "dataItems";
     public static final String RECIPIENT_TYPES = "recipientTypes";
     public static final String RETENTION_TRIGGERS = "retentionTriggers";
@@ -81,8 +92,15 @@ public class ConsentNoticeCodeCatalogue {
     }
 
     public Set<String> dataItemGroups() {
+        return groups(DATA_ITEMS);
+    }
+
+    /**
+     * The groups in use in a list, retired codes' included.
+     */
+    public Set<String> groups(String list) {
         Set<String> groups = new TreeSet<>();
-        codes(DATA_ITEMS).values().forEach(attributes -> {
+        codes(list).values().forEach(attributes -> {
             if (attributes.get("group") != null) groups.add(String.valueOf(attributes.get("group")));
         });
         return groups;
@@ -92,11 +110,6 @@ public class ConsentNoticeCodeCatalogue {
         Object placeholders = attributes(CATEGORIES, category).get("placeholders");
         if (!(placeholders instanceof List<?> list)) return List.of();
         return list.stream().map(String::valueOf).toList();
-    }
-
-    public Optional<String> tagGroup(String tag) {
-        Object group = attributes(TAGS, tag).get("group");
-        return group == null ? Optional.empty() : Optional.of(String.valueOf(group));
     }
 
     public Set<String> codesOf(String list) {

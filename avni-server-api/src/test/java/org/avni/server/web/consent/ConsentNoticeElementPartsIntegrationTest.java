@@ -101,7 +101,9 @@ public class ConsentNoticeElementPartsIntegrationTest extends AbstractController
         List<Map<?, ?>> purposes = (List<Map<?, ?>>) draft.get("purposes");
         assertEquals(List.of("Screening and early detection", "Referral and follow-up"), purposes.stream().map(p -> p.get("name")).toList());
         assertEquals(List.of("SCREENING", "REFERRAL_FOLLOWUP"), purposes.stream().map(p -> p.get("categoryCode")).toList());
-        assertEquals(List.of("REFERRAL", "FOLLOW_UP", "PHONE_CALLS", "HOME_VISITS"), purposes.get(1).get("tagCodes"));
+        assertEquals(List.of(), purposes.get(1).get("conditionCodes"));
+        assertEquals(List.of("PHONE_CALLS", "HOME_VISITS"), purposes.get(1).get("collectionMethodCodes"));
+        assertEquals(List.of("REFERRAL", "FOLLOW_UP"), purposes.get(1).get("internalTagCodes"));
         assertTrue(((List<?>) purposes.get(0).get("dataItemCodes")).contains("CLINICAL_PHOTOS"));
         for (Map<?, ?> purpose : purposes) {
             assertEquals(1, ((List<?>) purpose.get("links")).size());
@@ -112,7 +114,7 @@ public class ConsentNoticeElementPartsIntegrationTest extends AbstractController
         assertNull(recipients.get(0).get("names"));
         assertFalse("no technology provider row", recipients.get(0).containsKey("isLocked"));
         // The Health sample's screening purpose names no condition, so its sentence would read "health problems"
-        assertEquals(List.of("tagCodes"), ((List<Map<?, ?>>) draft.get("warnings")).stream().map(w -> w.get("field")).toList());
+        assertEquals(List.of("conditionCodes"), ((List<Map<?, ?>>) draft.get("warnings")).stream().map(w -> w.get("field")).toList());
     }
 
     @Test
@@ -228,8 +230,8 @@ public class ConsentNoticeElementPartsIntegrationTest extends AbstractController
         ConsentNoticeVersion draft = versionService.createDraft(subjectType);
         ConsentNoticeTreeContract complete = TestConsentNoticeService.completeTree(0, subjectType.getUuid());
         treeService.save(draft.getUuid(), withPurposes(complete, List.of(
-                new PurposeContract("p1", null, "SCREENING", null, List.of("FULL_NAME"), List.of(), List.of("ORAL_CANCER"), List.of(link()), null),
-                new PurposeContract("p2", "Bare", null, null, List.of(), List.of(), List.of(), List.of(), null))));
+                new PurposeContract("p1", null, "SCREENING", null, List.of("FULL_NAME"), List.of(), List.of("ORAL_CANCER"), List.of(), List.of(), List.of(link()), null),
+                new PurposeContract("p2", "Bare", null, null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null))));
 
         String message = publishRefusal(draft);
 
@@ -246,7 +248,7 @@ public class ConsentNoticeElementPartsIntegrationTest extends AbstractController
         ConsentNoticeVersion draft = versionService.createDraft(subjectType);
         ConsentNoticeTreeContract complete = TestConsentNoticeService.completeTree(0, subjectType.getUuid());
         treeService.save(draft.getUuid(), withPurposes(complete, List.of(new PurposeContract("p1", "Rations", "ENTITLEMENTS", null, List.of(), List.of("di-1"),
-                List.of(), List.of(new LinkContract(null, pregnancy.getUuid(), null)), null))));
+                List.of(), List.of(), List.of(), List.of(new LinkContract(null, pregnancy.getUuid(), null)), null))));
         send("DELETE", "/web/consentPersonalDataItem/di-1", null);
         setUser(userRepository.getDefaultSuperAdmin());
         jdbcTemplate.update("delete from operational_program where program_id = ?", pregnancy.getId());
@@ -285,10 +287,10 @@ public class ConsentNoticeElementPartsIntegrationTest extends AbstractController
     public void aCodeNoLongerInTheDraftsSetStopsAPublish() {
         ConsentNoticeVersion draft = testConsentNoticeService.publishableDraft(subjectType);
         setUser(userRepository.getDefaultSuperAdmin());
-        jdbcTemplate.update("update consent_notice_purpose set tag_codes = '[\"GONE_TAG\"]'");
+        jdbcTemplate.update("update consent_notice_purpose set collection_method_codes = '[\"GONE_METHOD\"]'");
         asAdmin();
 
-        assertEquals("The notice can't be published yet: Purpose \"Screening and early detection\": tag: GONE_TAG isn't in Avni's wording set notice.v1",
+        assertEquals("The notice can't be published yet: Purpose \"Screening and early detection\": collection or communication method: GONE_METHOD isn't in Avni's wording set notice.v1",
                 publishRefusal(draft));
     }
 
@@ -313,9 +315,9 @@ public class ConsentNoticeElementPartsIntegrationTest extends AbstractController
         Program pregnancy = programOnce();
         return new ConsentNoticeTreeContract(version, null, "HEALTH", "BEFORE_WE_REGISTER_YOU", 5, "YEARS", "LAST_VISIT",
                 List.of("FIELD_WORKER", "PHONE"), "STOP_NEW_AND_SERVICES", 30,
-                List.of(new PurposeContract("p1", "Screening", "SCREENING", "Free check-ups", List.of("FULL_NAME"), List.of(), List.of("ORAL_CANCER"),
+                List.of(new PurposeContract("p1", "Screening", "SCREENING", "Free check-ups", List.of("FULL_NAME"), List.of(), List.of("ORAL_CANCER"), List.of("PHOTOS_TAKEN"), List.of("SCREENING"),
                                 List.of(link(), new LinkContract(null, pregnancy.getUuid(), null)), purposeTranslations),
-                        new PurposeContract("p2", "Referral", "REFERRAL_FOLLOWUP", null, List.of("PHONE_NUMBER"), List.of(), List.of("REFERRAL"),
+                        new PurposeContract("p2", "Referral", "REFERRAL_FOLLOWUP", null, List.of("PHONE_NUMBER"), List.of(), List.of(), List.of("HOME_VISITS"), List.of("REFERRAL"),
                                 List.of(link()), null)),
                 List.of(new RecipientContract("r1", "HEALTH_PROVIDER", "District hospital", List.of("p1"), recipientTranslations)));
     }
@@ -330,7 +332,7 @@ public class ConsentNoticeElementPartsIntegrationTest extends AbstractController
 
     private static PurposeContract renamed(PurposeContract purpose, String name) {
         return new PurposeContract(purpose.uuid(), name, purpose.categoryCode(), purpose.detail(), purpose.dataItemCodes(), purpose.orgDataItemUuids(),
-                purpose.tagCodes(), purpose.links(), purpose.translations());
+                purpose.conditionCodes(), purpose.collectionMethodCodes(), purpose.internalTagCodes(), purpose.links(), purpose.translations());
     }
 
     private static ConsentNoticeTreeContract withPurposes(ConsentNoticeTreeContract tree, List<PurposeContract> purposes) {

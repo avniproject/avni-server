@@ -15,8 +15,8 @@ import java.util.regex.Pattern;
  * for in that piece of wording, refuses the whole notice with the set, the language, the blank and the key.
  */
 public class NoticeTemplateRenderer {
-    public static final Set<String> KNOWN = Set.of("org", "staff", "type", "label", "conditions", "forms", "items",
-            "names", "purposes", "count", "unit", "trigger", "channels", "effect", "days", "first", "last");
+    public static final Set<String> KNOWN = Set.of("org", "staff", "type", "label", "conditions", "forms", "dataItems",
+            "recipientNames", "recipientPurposes", "retentionPeriod", "unit", "trigger", "channels", "effect", "replyDays", "first", "last");
     public static final String JOIN_OR = "list.join.or";
     public static final String JOIN_AND = "list.join.and";
     public static final String SEPARATOR = "list.separator";

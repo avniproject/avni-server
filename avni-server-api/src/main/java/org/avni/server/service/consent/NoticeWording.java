@@ -54,15 +54,6 @@ public class NoticeWording {
     }
 
     /**
-     * A tag's attribute in the set's structure ({@code group}, {@code disclosure}), or null.
-     */
-    public Object tagAttribute(String tag, String attribute) {
-        if (!(structure.get(ConsentNoticeCodeCatalogue.TAGS) instanceof Map<?, ?> tags)) return null;
-        if (!(tags.get(tag) instanceof Map<?, ?> attributes)) return null;
-        return attributes.get(attribute);
-    }
-
-    /**
      * A category's attribute in the set's structure ({@code conditionsJoin}), or null.
      */
     public Object categoryAttribute(String category, String attribute) {

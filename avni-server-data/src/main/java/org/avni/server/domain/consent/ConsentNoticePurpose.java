@@ -47,10 +47,29 @@ public class ConsentNoticePurpose extends OrganisationAwareEntity {
     @Type(value = StringListUserType.class)
     private List<String> orgDataItemUuids = new ArrayList<>();
 
+    /**
+     * The conditions and topics named in the category's sentence.
+     */
     @NotNull
     @Column
     @Type(value = StringListUserType.class)
-    private List<String> tagCodes = new ArrayList<>();
+    private List<String> conditionCodes = new ArrayList<>();
+
+    /**
+     * The collection and communication methods, each adding its own sentence to the notice.
+     */
+    @NotNull
+    @Column
+    @Type(value = StringListUserType.class)
+    private List<String> collectionMethodCodes = new ArrayList<>();
+
+    /**
+     * Labels for the organisation's own use, never printed in the notice.
+     */
+    @NotNull
+    @Column
+    @Type(value = StringListUserType.class)
+    private List<String> internalTagCodes = new ArrayList<>();
 
     @NotNull
     @Column
@@ -113,12 +132,28 @@ public class ConsentNoticePurpose extends OrganisationAwareEntity {
         this.orgDataItemUuids = orgDataItemUuids == null ? new ArrayList<>() : new ArrayList<>(orgDataItemUuids);
     }
 
-    public List<String> getTagCodes() {
-        return tagCodes;
+    public List<String> getConditionCodes() {
+        return conditionCodes;
     }
 
-    public void setTagCodes(List<String> tagCodes) {
-        this.tagCodes = tagCodes == null ? new ArrayList<>() : new ArrayList<>(tagCodes);
+    public void setConditionCodes(List<String> conditionCodes) {
+        this.conditionCodes = conditionCodes == null ? new ArrayList<>() : new ArrayList<>(conditionCodes);
+    }
+
+    public List<String> getCollectionMethodCodes() {
+        return collectionMethodCodes;
+    }
+
+    public void setCollectionMethodCodes(List<String> collectionMethodCodes) {
+        this.collectionMethodCodes = collectionMethodCodes == null ? new ArrayList<>() : new ArrayList<>(collectionMethodCodes);
+    }
+
+    public List<String> getInternalTagCodes() {
+        return internalTagCodes;
+    }
+
+    public void setInternalTagCodes(List<String> internalTagCodes) {
+        this.internalTagCodes = internalTagCodes == null ? new ArrayList<>() : new ArrayList<>(internalTagCodes);
     }
 
     public JsonObject getTranslations() {

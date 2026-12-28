@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
  */
 @Service
 public class ConsentTemplateSetService {
-    public static final List<String> CODE_LISTS = List.of("categories", "tags", "dataItems", "recipientTypes",
+    public static final List<String> CODE_LISTS = List.of("categories", "conditions", "collectionMethods", "internalTags", "dataItems", "recipientTypes",
             "retentionTriggers", "retentionUnits", "withdrawalChannels", "withdrawalEffects", "rights", "domainSamples");
     public static final String DEPRECATED_IN = "deprecatedIn";
     public static final String REPLACED_BY = "replacedBy";

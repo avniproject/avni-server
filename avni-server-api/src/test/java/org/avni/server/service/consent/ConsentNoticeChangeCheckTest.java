@@ -15,18 +15,20 @@ public class ConsentNoticeChangeCheckTest {
     private static final Map<String, String> ENGLISH = Map.of(
             "dataItems.FULL_NAME", "Full name",
             "dataItems.FACE_PHOTO", "Photo of your face",
-            "tags.RESEARCH", "Used for research");
+            "conditions.DIABETES", "Diabetes",
+            "collectionMethods.HOME_VISITS", "Home visits",
+            "internalTags.SURVEY", "Survey");
 
     private static String label(String key) {
         return ENGLISH.get(key);
     }
 
     private static PurposeSnapshot purpose(String uuid, String name) {
-        return new PurposeSnapshot(uuid, name, "CARE", "detail", Set.of("FULL_NAME"), Set.of(), Set.of(), Set.of(), Map.of());
+        return new PurposeSnapshot(uuid, name, "CARE", "detail", Set.of("FULL_NAME"), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Map.of());
     }
 
-    private static PurposeSnapshot withItems(PurposeSnapshot p, Set<String> codes, Set<String> orgItems, Set<String> tags) {
-        return new PurposeSnapshot(p.uuid(), p.name(), p.categoryCode(), p.detail(), codes, orgItems, tags, p.links(), p.translations());
+    private static PurposeSnapshot withItems(PurposeSnapshot p, Set<String> codes, Set<String> orgItems, Set<String> conditions, Set<String> methods, Set<String> internalTags) {
+        return new PurposeSnapshot(p.uuid(), p.name(), p.categoryCode(), p.detail(), codes, orgItems, conditions, methods, internalTags, p.links(), p.translations());
     }
 
     private static RecipientSnapshot recipient(String uuid) {
@@ -81,7 +83,7 @@ public class ConsentNoticeChangeCheckTest {
 
     @Test
     public void dataItemAddedNeedsFreshConsent() {
-        PurposeSnapshot p = withItems(purpose("p1", "Health care"), Set.of("FULL_NAME", "FACE_PHOTO"), Set.of(), Set.of());
+        PurposeSnapshot p = withItems(purpose("p1", "Health care"), Set.of("FULL_NAME", "FACE_PHOTO"), Set.of(), Set.of(), Set.of(), Set.of());
         NoticeSnapshot draft = notice(List.of(p), List.of(recipient("r1")));
         NoticeSnapshot live = notice(List.of(purpose("p1", "Health care")), List.of(recipient("r1")));
         NoticeChange change = only(compare(live, draft), "dataItemAdded", true);
@@ -91,21 +93,40 @@ public class ConsentNoticeChangeCheckTest {
 
     @Test
     public void organisationDataItemAddedNeedsFreshConsent() {
-        PurposeSnapshot p = withItems(purpose("p1", "Care"), Set.of("FULL_NAME"), Set.of("org-item-1"), Set.of());
+        PurposeSnapshot p = withItems(purpose("p1", "Care"), Set.of("FULL_NAME"), Set.of("org-item-1"), Set.of(), Set.of(), Set.of());
         only(compare(base(), notice(List.of(p), List.of(recipient("r1")))), "dataItemAdded", true);
     }
 
     @Test
     public void aCodeMissingFromTheWordingSetIsShownAsTheCode() {
-        PurposeSnapshot p = withItems(purpose("p1", "Care"), Set.of("FULL_NAME", "NEW_CODE"), Set.of(), Set.of());
+        PurposeSnapshot p = withItems(purpose("p1", "Care"), Set.of("FULL_NAME", "NEW_CODE"), Set.of(), Set.of(), Set.of(), Set.of());
         NoticeChange change = only(compare(base(), notice(List.of(p), List.of(recipient("r1")))), "dataItemAdded", true);
         assertTrue(change.text().endsWith("NEW_CODE"));
     }
 
     @Test
-    public void tagAddedNeedsFreshConsent() {
-        PurposeSnapshot p = withItems(purpose("p1", "Care"), Set.of("FULL_NAME"), Set.of(), Set.of("RESEARCH"));
-        only(compare(base(), notice(List.of(p), List.of(recipient("r1")))), "tagAdded", true);
+    public void conditionAddedNeedsFreshConsent() {
+        PurposeSnapshot p = withItems(purpose("p1", "Care"), Set.of("FULL_NAME"), Set.of(), Set.of("DIABETES"), Set.of(), Set.of());
+        NoticeChange change = only(compare(base(), notice(List.of(p), List.of(recipient("r1")))), "conditionAdded", true);
+        assertEquals("\"Care\" now also covers: Diabetes", change.text());
+    }
+
+    @Test
+    public void collectionMethodAddedNeedsFreshConsent() {
+        PurposeSnapshot p = withItems(purpose("p1", "Care"), Set.of("FULL_NAME"), Set.of(), Set.of(), Set.of("HOME_VISITS"), Set.of());
+        NoticeChange change = only(compare(base(), notice(List.of(p), List.of(recipient("r1")))), "collectionMethodAdded", true);
+        assertEquals("\"Care\" now also uses: Home visits", change.text());
+    }
+
+    @Test
+    public void internalTagsAreListedWithoutAskingPeopleAgain() {
+        PurposeSnapshot tagged = withItems(purpose("p1", "Care"), Set.of("FULL_NAME"), Set.of(), Set.of(), Set.of(), Set.of("SURVEY"));
+        NoticeSnapshot with = notice(List.of(tagged), List.of(recipient("r1")));
+
+        NoticeChange added = only(compare(base(), with), "internalTagAdded", false);
+        assertEquals("\"Care\" has a new internal tag, which the notice doesn't show: Survey", added.text());
+        NoticeChange removed = only(compare(with, base()), "internalTagRemoved", false);
+        assertEquals("\"Care\" no longer has the internal tag, which the notice didn't show: Survey", removed.text());
     }
 
     @Test
@@ -154,19 +175,19 @@ public class ConsentNoticeChangeCheckTest {
 
     @Test
     public void removalsAreWordingOnly() {
-        PurposeSnapshot rich = withItems(purpose("p1", "Care"), Set.of("FULL_NAME", "FACE_PHOTO"), Set.of("o1"), Set.of("RESEARCH"));
+        PurposeSnapshot rich = withItems(purpose("p1", "Care"), Set.of("FULL_NAME", "FACE_PHOTO"), Set.of("o1"), Set.of("DIABETES"), Set.of("HOME_VISITS"), Set.of());
         NoticeSnapshot live = notice(List.of(rich, purpose("p2", "Research")), List.of(recipient("r1"), recipient("r2")));
         NoticeSnapshot draft = notice(List.of(purpose("p1", "Care")), List.of(recipient("r1")));
         List<NoticeChange> changes = compare(live, draft);
-        assertEquals(List.of("purposeRemoved", "dataItemRemoved", "dataItemRemoved", "tagRemoved", "recipientRemoved"),
+        assertEquals(List.of("purposeRemoved", "dataItemRemoved", "dataItemRemoved", "conditionRemoved", "collectionMethodRemoved", "recipientRemoved"),
                 changes.stream().map(NoticeChange::kind).sorted(java.util.Comparator.comparingInt(
-                        k -> List.of("purposeRemoved", "dataItemRemoved", "tagRemoved", "recipientRemoved").indexOf(k))).toList());
+                        k -> List.of("purposeRemoved", "dataItemRemoved", "conditionRemoved", "collectionMethodRemoved", "recipientRemoved").indexOf(k))).toList());
         assertTrue(changes.stream().noneMatch(NoticeChange::needsFreshConsent));
     }
 
     @Test
     public void translationEditIsWordingOnly() {
-        PurposeSnapshot p = new PurposeSnapshot("p1", "Care", "CARE", "detail", Set.of("FULL_NAME"), Set.of(), Set.of(), Set.of(), Map.of("hi_IN.name", "देखभाल"));
+        PurposeSnapshot p = new PurposeSnapshot("p1", "Care", "CARE", "detail", Set.of("FULL_NAME"), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Map.of("hi_IN.name", "देखभाल"));
         NoticeChange change = only(compare(base(), notice(List.of(p), List.of(recipient("r1")))), "translationChanged", false);
         assertEquals("p1", change.elementUuid());
     }
@@ -211,7 +232,7 @@ public class ConsentNoticeChangeCheckTest {
 
     @Test
     public void categoryOrDetailEditIsWordingOnly() {
-        PurposeSnapshot p = new PurposeSnapshot("p1", "Care", "RESEARCH", "new detail", Set.of("FULL_NAME"), Set.of(), Set.of(), Set.of(), Map.of());
+        PurposeSnapshot p = new PurposeSnapshot("p1", "Care", "RESEARCH", "new detail", Set.of("FULL_NAME"), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Map.of());
         only(compare(base(), notice(List.of(p), List.of(recipient("r1")))), "purposeEdited", false);
     }
 

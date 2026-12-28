@@ -59,210 +59,129 @@
         "placeholders": []
       }
     },
-    "tags": {
+    "conditions": {
+      "ORAL_CANCER": {},
+      "BREAST_CANCER": {},
+      "CERVICAL_CANCER": {},
+      "HYPERTENSION": {},
+      "DIABETES": {},
+      "TUBERCULOSIS": {},
+      "ANAEMIA": {},
+      "EYE_CARE": {},
+      "MATERNAL_HEALTH": {},
+      "NEWBORN_CARE": {},
+      "CHILD_NUTRITION": {},
+      "IMMUNISATION": {},
+      "ELDERLY_CARE": {},
+      "EDUCATION": {},
+      "LIVELIHOODS": {},
+      "WATER_AND_SANITATION": {},
+      "SOCIAL_PROTECTION": {}
+    },
+    "collectionMethods": {
       "AI_ASSISTED_CHECK": {
-        "group": "PROCESSING_METHOD",
-        "disclosure": true
+        "group": "PROCESSING_METHOD"
       },
       "AUTOMATIC_RISK_SCORE": {
-        "group": "PROCESSING_METHOD",
-        "disclosure": true
+        "group": "PROCESSING_METHOD"
       },
       "PHOTOS_TAKEN": {
-        "group": "PROCESSING_METHOD",
-        "disclosure": true
+        "group": "PROCESSING_METHOD"
       },
       "AUDIO_RECORDED": {
-        "group": "PROCESSING_METHOD",
-        "disclosure": true
+        "group": "PROCESSING_METHOD"
       },
       "VIDEO_RECORDED": {
-        "group": "PROCESSING_METHOD",
-        "disclosure": true
+        "group": "PROCESSING_METHOD"
       },
       "GPS_LOCATION_RECORDED": {
-        "group": "PROCESSING_METHOD",
-        "disclosure": true
+        "group": "PROCESSING_METHOD"
       },
       "FINGERPRINT_OR_FACE_MATCH": {
-        "group": "PROCESSING_METHOD",
-        "disclosure": true
-      },
-      "DOCUMENT_SCANNED": {
-        "group": "PROCESSING_METHOD",
-        "disclosure": false
+        "group": "PROCESSING_METHOD"
       },
       "PHONE_CALLS": {
-        "group": "CONTACT_METHOD",
-        "disclosure": true
+        "group": "CONTACT_METHOD"
       },
       "SMS": {
-        "group": "CONTACT_METHOD",
-        "disclosure": true
+        "group": "CONTACT_METHOD"
       },
       "WHATSAPP_MESSAGES": {
-        "group": "CONTACT_METHOD",
-        "disclosure": true
+        "group": "CONTACT_METHOD"
       },
       "HOME_VISITS": {
-        "group": "CONTACT_METHOD",
-        "disclosure": true
+        "group": "CONTACT_METHOD"
+      }
+    },
+    "internalTags": {
+      "DOCUMENT_SCANNED": {
+        "group": "PROCESSING_METHOD"
       },
       "HEALTH_DATA": {
-        "group": "SENSITIVE_DATA",
-        "disclosure": false
+        "group": "SENSITIVE_DATA"
       },
       "CHILD_DATA_UNDER_18": {
-        "group": "SENSITIVE_DATA",
-        "disclosure": false
+        "group": "SENSITIVE_DATA"
       },
       "AADHAAR_COLLECTED": {
-        "group": "SENSITIVE_DATA",
-        "disclosure": false
+        "group": "SENSITIVE_DATA"
       },
       "CASTE_OR_RELIGION": {
-        "group": "SENSITIVE_DATA",
-        "disclosure": false
+        "group": "SENSITIVE_DATA"
       },
       "SEXUAL_AND_REPRODUCTIVE_HEALTH": {
-        "group": "SENSITIVE_DATA",
-        "disclosure": false
+        "group": "SENSITIVE_DATA"
       },
       "MENTAL_HEALTH": {
-        "group": "SENSITIVE_DATA",
-        "disclosure": false
+        "group": "SENSITIVE_DATA"
       },
       "DISABILITY": {
-        "group": "SENSITIVE_DATA",
-        "disclosure": false
+        "group": "SENSITIVE_DATA"
       },
       "FINANCIAL_DATA": {
-        "group": "SENSITIVE_DATA",
-        "disclosure": false
+        "group": "SENSITIVE_DATA"
       },
       "SENT_TO_A_GOVERNMENT_SYSTEM": {
-        "group": "DATA_FLOWS",
-        "disclosure": false
+        "group": "DATA_FLOWS"
       },
       "SENT_TO_A_HOSPITAL_SYSTEM": {
-        "group": "DATA_FLOWS",
-        "disclosure": false
+        "group": "DATA_FLOWS"
       },
       "SENT_THROUGH_AN_INTEGRATION": {
-        "group": "DATA_FLOWS",
-        "disclosure": false
+        "group": "DATA_FLOWS"
       },
       "EXPORTED_FOR_RESEARCH": {
-        "group": "DATA_FLOWS",
-        "disclosure": false
-      },
-      "ORAL_CANCER": {
-        "group": "DOMAIN",
-        "disclosure": false
-      },
-      "BREAST_CANCER": {
-        "group": "DOMAIN",
-        "disclosure": false
-      },
-      "CERVICAL_CANCER": {
-        "group": "DOMAIN",
-        "disclosure": false
-      },
-      "HYPERTENSION": {
-        "group": "DOMAIN",
-        "disclosure": false
-      },
-      "DIABETES": {
-        "group": "DOMAIN",
-        "disclosure": false
-      },
-      "TUBERCULOSIS": {
-        "group": "DOMAIN",
-        "disclosure": false
-      },
-      "ANAEMIA": {
-        "group": "DOMAIN",
-        "disclosure": false
-      },
-      "EYE_CARE": {
-        "group": "DOMAIN",
-        "disclosure": false
-      },
-      "MATERNAL_HEALTH": {
-        "group": "DOMAIN",
-        "disclosure": false
-      },
-      "NEWBORN_CARE": {
-        "group": "DOMAIN",
-        "disclosure": false
-      },
-      "CHILD_NUTRITION": {
-        "group": "DOMAIN",
-        "disclosure": false
-      },
-      "IMMUNISATION": {
-        "group": "DOMAIN",
-        "disclosure": false
-      },
-      "ELDERLY_CARE": {
-        "group": "DOMAIN",
-        "disclosure": false
-      },
-      "EDUCATION": {
-        "group": "DOMAIN",
-        "disclosure": false
-      },
-      "LIVELIHOODS": {
-        "group": "DOMAIN",
-        "disclosure": false
-      },
-      "WATER_AND_SANITATION": {
-        "group": "DOMAIN",
-        "disclosure": false
-      },
-      "SOCIAL_PROTECTION": {
-        "group": "DOMAIN",
-        "disclosure": false
+        "group": "DATA_FLOWS"
       },
       "SCREENING": {
-        "group": "ACTIVITY",
-        "disclosure": false
+        "group": "ACTIVITY"
       },
       "DIAGNOSIS": {
-        "group": "ACTIVITY",
-        "disclosure": false
+        "group": "ACTIVITY"
       },
       "TREATMENT": {
-        "group": "ACTIVITY",
-        "disclosure": false
+        "group": "ACTIVITY"
       },
       "REFERRAL": {
-        "group": "ACTIVITY",
-        "disclosure": false
+        "group": "ACTIVITY"
       },
       "FOLLOW_UP": {
-        "group": "ACTIVITY",
-        "disclosure": false
+        "group": "ACTIVITY"
       },
       "COUNSELLING": {
-        "group": "ACTIVITY",
-        "disclosure": false
+        "group": "ACTIVITY"
       },
       "SCHEME_ENROLMENT": {
-        "group": "ACTIVITY",
-        "disclosure": false
+        "group": "ACTIVITY"
       },
       "DISTRIBUTION_OF_GOODS": {
-        "group": "ACTIVITY",
-        "disclosure": false
+        "group": "ACTIVITY"
       },
       "TRAINING": {
-        "group": "ACTIVITY",
-        "disclosure": false
+        "group": "ACTIVITY"
       },
       "SURVEY": {
-        "group": "ACTIVITY",
-        "disclosure": false
+        "group": "ACTIVITY"
       }
     },
     "dataItems": {
@@ -606,10 +525,13 @@
               "EXAMINATION_FINDINGS",
               "CLINICAL_PHOTOS"
             ],
-            "tags": [
-              "SCREENING",
-              "HEALTH_DATA",
+            "conditions": [],
+            "collectionMethods": [
               "PHOTOS_TAKEN"
+            ],
+            "internalTags": [
+              "SCREENING",
+              "HEALTH_DATA"
             ]
           },
           {
@@ -622,11 +544,14 @@
               "DOCTORS_FINDINGS",
               "FOLLOW_UP_STATUS"
             ],
-            "tags": [
-              "REFERRAL",
-              "FOLLOW_UP",
+            "conditions": [],
+            "collectionMethods": [
               "PHONE_CALLS",
               "HOME_VISITS"
+            ],
+            "internalTags": [
+              "REFERRAL",
+              "FOLLOW_UP"
             ]
           }
         ],
@@ -757,102 +682,102 @@
       "dataItemGroup.LIVELIHOODS": "Livelihoods",
       "dataItems.TRAINING_ATTENDED": "Training attended",
       "dataItems.ENTERPRISE_DETAILS": "Enterprise details",
-      "tags.AI_ASSISTED_CHECK": "AI-assisted check",
-      "tagGroup.PROCESSING_METHOD": "Processing method",
-      "disclosureSentence.AI_ASSISTED_CHECK": "A computer program (AI) helps with this. A health worker or doctor always makes the final decision.",
-      "tags.AUTOMATIC_RISK_SCORE": "Automatic risk score",
-      "disclosureSentence.AUTOMATIC_RISK_SCORE": "The app works out a risk score from your answers. Your {{staff}} checks it.",
-      "tags.PHOTOS_TAKEN": "Photos taken",
-      "disclosureSentence.PHOTOS_TAKEN": "We take photos as part of this.",
-      "tags.AUDIO_RECORDED": "Audio recorded",
-      "disclosureSentence.AUDIO_RECORDED": "We make an audio recording as part of this.",
-      "tags.VIDEO_RECORDED": "Video recorded",
-      "disclosureSentence.VIDEO_RECORDED": "We make a video as part of this.",
-      "tags.GPS_LOCATION_RECORDED": "GPS location recorded",
-      "disclosureSentence.GPS_LOCATION_RECORDED": "The app records the location where the visit happens.",
-      "tags.FINGERPRINT_OR_FACE_MATCH": "Fingerprint or face match",
-      "disclosureSentence.FINGERPRINT_OR_FACE_MATCH": "We use your fingerprint or face to confirm who you are.",
-      "tags.DOCUMENT_SCANNED": "Document scanned",
-      "tags.PHONE_CALLS": "Phone calls",
-      "tagGroup.CONTACT_METHOD": "Contact method",
-      "disclosureSentence.PHONE_CALLS": "We may call you about this.",
-      "tags.SMS": "SMS",
-      "disclosureSentence.SMS": "We may send you SMS messages about this.",
-      "tags.WHATSAPP_MESSAGES": "WhatsApp messages",
-      "disclosureSentence.WHATSAPP_MESSAGES": "We may send you WhatsApp messages about this.",
-      "tags.HOME_VISITS": "Home visits",
-      "disclosureSentence.HOME_VISITS": "We may visit your home about this.",
-      "tags.HEALTH_DATA": "Health data",
-      "tagGroup.SENSITIVE_DATA": "Sensitive data",
-      "tags.CHILD_DATA_UNDER_18": "Child data (under 18)",
-      "tags.AADHAAR_COLLECTED": "Aadhaar collected",
-      "tags.CASTE_OR_RELIGION": "Caste or religion",
-      "tags.SEXUAL_AND_REPRODUCTIVE_HEALTH": "Sexual and reproductive health",
-      "tags.MENTAL_HEALTH": "Mental health",
-      "tags.DISABILITY": "Disability",
-      "tags.FINANCIAL_DATA": "Financial data",
-      "tags.SENT_TO_A_GOVERNMENT_SYSTEM": "Sent to a government system",
-      "tagGroup.DATA_FLOWS": "Data flows",
-      "tags.SENT_TO_A_HOSPITAL_SYSTEM": "Sent to a hospital system",
-      "tags.SENT_THROUGH_AN_INTEGRATION": "Sent through an integration",
-      "tags.EXPORTED_FOR_RESEARCH": "Exported for research",
-      "tags.ORAL_CANCER": "Oral cancer",
-      "tagGroup.DOMAIN": "Domain",
-      "tags.BREAST_CANCER": "Breast cancer",
-      "tags.CERVICAL_CANCER": "Cervical cancer",
-      "tags.HYPERTENSION": "Hypertension",
-      "tags.DIABETES": "Diabetes",
-      "tags.TUBERCULOSIS": "Tuberculosis",
-      "tags.ANAEMIA": "Anaemia",
-      "tags.EYE_CARE": "Eye care",
-      "tags.MATERNAL_HEALTH": "Maternal health",
-      "tags.NEWBORN_CARE": "Newborn care",
-      "tags.CHILD_NUTRITION": "Child nutrition",
-      "tags.IMMUNISATION": "Immunisation",
-      "tags.ELDERLY_CARE": "Elderly care",
-      "tags.EDUCATION": "Education",
-      "tags.LIVELIHOODS": "Livelihoods",
-      "tags.WATER_AND_SANITATION": "Water and sanitation",
-      "tags.SOCIAL_PROTECTION": "Social protection",
-      "tags.SCREENING": "Screening",
-      "tagGroup.ACTIVITY": "Activity",
-      "tags.DIAGNOSIS": "Diagnosis",
-      "tags.TREATMENT": "Treatment",
-      "tags.REFERRAL": "Referral",
-      "tags.FOLLOW_UP": "Follow-up",
-      "tags.COUNSELLING": "Counselling",
-      "tags.SCHEME_ENROLMENT": "Scheme enrolment",
-      "tags.DISTRIBUTION_OF_GOODS": "Distribution of goods",
-      "tags.TRAINING": "Training",
-      "tags.SURVEY": "Survey",
+      "conditions.ORAL_CANCER": "Oral cancer",
+      "conditions.BREAST_CANCER": "Breast cancer",
+      "conditions.CERVICAL_CANCER": "Cervical cancer",
+      "conditions.HYPERTENSION": "Hypertension",
+      "conditions.DIABETES": "Diabetes",
+      "conditions.TUBERCULOSIS": "Tuberculosis",
+      "conditions.ANAEMIA": "Anaemia",
+      "conditions.EYE_CARE": "Eye care",
+      "conditions.MATERNAL_HEALTH": "Maternal health",
+      "conditions.NEWBORN_CARE": "Newborn care",
+      "conditions.CHILD_NUTRITION": "Child nutrition",
+      "conditions.IMMUNISATION": "Immunisation",
+      "conditions.ELDERLY_CARE": "Elderly care",
+      "conditions.EDUCATION": "Education",
+      "conditions.LIVELIHOODS": "Livelihoods",
+      "conditions.WATER_AND_SANITATION": "Water and sanitation",
+      "conditions.SOCIAL_PROTECTION": "Social protection",
+      "collectionMethods.AI_ASSISTED_CHECK": "AI-assisted check",
+      "collectionMethodGroup.PROCESSING_METHOD": "Processing method",
+      "collectionMethodSentence.AI_ASSISTED_CHECK": "A computer program (AI) helps with this. A health worker or doctor always makes the final decision.",
+      "collectionMethods.AUTOMATIC_RISK_SCORE": "Automatic risk score",
+      "collectionMethodSentence.AUTOMATIC_RISK_SCORE": "The app works out a risk score from your answers. Your {{staff}} checks it.",
+      "collectionMethods.PHOTOS_TAKEN": "Photos taken",
+      "collectionMethodSentence.PHOTOS_TAKEN": "We take photos as part of this.",
+      "collectionMethods.AUDIO_RECORDED": "Audio recorded",
+      "collectionMethodSentence.AUDIO_RECORDED": "We make an audio recording as part of this.",
+      "collectionMethods.VIDEO_RECORDED": "Video recorded",
+      "collectionMethodSentence.VIDEO_RECORDED": "We make a video as part of this.",
+      "collectionMethods.GPS_LOCATION_RECORDED": "GPS location recorded",
+      "collectionMethodSentence.GPS_LOCATION_RECORDED": "The app records the location where the visit happens.",
+      "collectionMethods.FINGERPRINT_OR_FACE_MATCH": "Fingerprint or face match",
+      "collectionMethodSentence.FINGERPRINT_OR_FACE_MATCH": "We use your fingerprint or face to confirm who you are.",
+      "collectionMethods.PHONE_CALLS": "Phone calls",
+      "collectionMethodGroup.CONTACT_METHOD": "Contact method",
+      "collectionMethodSentence.PHONE_CALLS": "We may call you about this.",
+      "collectionMethods.SMS": "SMS",
+      "collectionMethodSentence.SMS": "We may send you SMS messages about this.",
+      "collectionMethods.WHATSAPP_MESSAGES": "WhatsApp messages",
+      "collectionMethodSentence.WHATSAPP_MESSAGES": "We may send you WhatsApp messages about this.",
+      "collectionMethods.HOME_VISITS": "Home visits",
+      "collectionMethodSentence.HOME_VISITS": "We may visit your home about this.",
+      "internalTagGroup.PROCESSING_METHOD": "Processing method",
+      "internalTags.DOCUMENT_SCANNED": "Document scanned",
+      "internalTags.HEALTH_DATA": "Health data",
+      "internalTagGroup.SENSITIVE_DATA": "Sensitive data",
+      "internalTags.CHILD_DATA_UNDER_18": "Child data (under 18)",
+      "internalTags.AADHAAR_COLLECTED": "Aadhaar collected",
+      "internalTags.CASTE_OR_RELIGION": "Caste or religion",
+      "internalTags.SEXUAL_AND_REPRODUCTIVE_HEALTH": "Sexual and reproductive health",
+      "internalTags.MENTAL_HEALTH": "Mental health",
+      "internalTags.DISABILITY": "Disability",
+      "internalTags.FINANCIAL_DATA": "Financial data",
+      "internalTags.SENT_TO_A_GOVERNMENT_SYSTEM": "Sent to a government system",
+      "internalTagGroup.DATA_FLOWS": "Data flows",
+      "internalTags.SENT_TO_A_HOSPITAL_SYSTEM": "Sent to a hospital system",
+      "internalTags.SENT_THROUGH_AN_INTEGRATION": "Sent through an integration",
+      "internalTags.EXPORTED_FOR_RESEARCH": "Exported for research",
+      "internalTags.SCREENING": "Screening",
+      "internalTagGroup.ACTIVITY": "Activity",
+      "internalTags.DIAGNOSIS": "Diagnosis",
+      "internalTags.TREATMENT": "Treatment",
+      "internalTags.REFERRAL": "Referral",
+      "internalTags.FOLLOW_UP": "Follow-up",
+      "internalTags.COUNSELLING": "Counselling",
+      "internalTags.SCHEME_ENROLMENT": "Scheme enrolment",
+      "internalTags.DISTRIBUTION_OF_GOODS": "Distribution of goods",
+      "internalTags.TRAINING": "Training",
+      "internalTags.SURVEY": "Survey",
       "recipientTypes.OTHER_PROCESSOR": "Other technology provider",
-      "recipientSentence.OTHER_PROCESSOR": "Technology providers that work for us ({{names}}), only for: {{purposes}}.",
+      "recipientSentence.OTHER_PROCESSOR": "Technology providers that work for us ({{recipientNames}}), only for: {{recipientPurposes}}.",
       "recipientTypes.HEALTH_PROVIDER": "Health provider",
-      "recipientSentence.HEALTH_PROVIDER": "Doctors, hospitals and clinics we refer you to, so they can treat you ({{names}}).",
+      "recipientSentence.HEALTH_PROVIDER": "Doctors, hospitals and clinics we refer you to, so they can treat you ({{recipientNames}}).",
       "recipientTypes.GOVERNMENT": "Government department",
-      "recipientSentence.GOVERNMENT": "The government department ({{names}}), for: {{purposes}}.",
+      "recipientSentence.GOVERNMENT": "The government department ({{recipientNames}}), for: {{recipientPurposes}}.",
       "recipientTypes.PARTNER_ORG": "Partner organisation",
-      "recipientSentence.PARTNER_ORG": "Partner organisations that run this programme with us ({{names}}).",
+      "recipientSentence.PARTNER_ORG": "Partner organisations that run this programme with us ({{recipientNames}}).",
       "recipientTypes.FUNDER_IDENTIFIABLE": "Funder (sees names)",
-      "recipientSentence.FUNDER_IDENTIFIABLE": "Our funder ({{names}}), to check our work.",
+      "recipientSentence.FUNDER_IDENTIFIABLE": "Our funder ({{recipientNames}}), to check our work.",
       "recipientTypes.RESEARCH_PARTNER": "Research partner",
-      "recipientSentence.RESEARCH_PARTNER": "Research partners ({{names}}), for: {{purposes}}.",
+      "recipientSentence.RESEARCH_PARTNER": "Research partners ({{recipientNames}}), for: {{recipientPurposes}}.",
       "recipientTypes.LEGAL_ORDER": "Authorities, when the law requires",
       "recipientSentence.LEGAL_ORDER": "Police, courts or authorities, only when the law requires it.",
       "retentionUnits.MONTHS": "Months",
       "retentionUnits.YEARS": "Years",
       "retentionTriggers.LAST_VISIT": "Last visit",
-      "retentionSentence.LAST_VISIT.MONTHS": "We keep your information for {{count}} months after your last visit. After that we delete it, unless a law requires us to keep it longer.",
-      "retentionSentence.LAST_VISIT.YEARS": "We keep your information for {{count}} years after your last visit. After that we delete it, unless a law requires us to keep it longer.",
+      "retentionSentence.LAST_VISIT.MONTHS": "We keep your information for {{retentionPeriod}} months after your last visit. After that we delete it, unless a law requires us to keep it longer.",
+      "retentionSentence.LAST_VISIT.YEARS": "We keep your information for {{retentionPeriod}} years after your last visit. After that we delete it, unless a law requires us to keep it longer.",
       "retentionTriggers.PROGRAMME_EXIT": "Leaving the programme",
-      "retentionSentence.PROGRAMME_EXIT.MONTHS": "We keep your information for {{count}} months after you leave the programme. After that we delete it, unless a law requires us to keep it longer.",
-      "retentionSentence.PROGRAMME_EXIT.YEARS": "We keep your information for {{count}} years after you leave the programme. After that we delete it, unless a law requires us to keep it longer.",
+      "retentionSentence.PROGRAMME_EXIT.MONTHS": "We keep your information for {{retentionPeriod}} months after you leave the programme. After that we delete it, unless a law requires us to keep it longer.",
+      "retentionSentence.PROGRAMME_EXIT.YEARS": "We keep your information for {{retentionPeriod}} years after you leave the programme. After that we delete it, unless a law requires us to keep it longer.",
       "retentionTriggers.REGISTRATION": "Registration",
-      "retentionSentence.REGISTRATION.MONTHS": "We keep your information for {{count}} months after you were registered. After that we delete it, unless a law requires us to keep it longer.",
-      "retentionSentence.REGISTRATION.YEARS": "We keep your information for {{count}} years after you were registered. After that we delete it, unless a law requires us to keep it longer.",
+      "retentionSentence.REGISTRATION.MONTHS": "We keep your information for {{retentionPeriod}} months after you were registered. After that we delete it, unless a law requires us to keep it longer.",
+      "retentionSentence.REGISTRATION.YEARS": "We keep your information for {{retentionPeriod}} years after you were registered. After that we delete it, unless a law requires us to keep it longer.",
       "retentionTriggers.PROJECT_END": "End of the project",
-      "retentionSentence.PROJECT_END.MONTHS": "We keep your information for {{count}} months after the project ends. After that we delete it, unless a law requires us to keep it longer.",
-      "retentionSentence.PROJECT_END.YEARS": "We keep your information for {{count}} years after the project ends. After that we delete it, unless a law requires us to keep it longer.",
+      "retentionSentence.PROJECT_END.MONTHS": "We keep your information for {{retentionPeriod}} months after the project ends. After that we delete it, unless a law requires us to keep it longer.",
+      "retentionSentence.PROJECT_END.YEARS": "We keep your information for {{retentionPeriod}} years after the project ends. After that we delete it, unless a law requires us to keep it longer.",
       "withdrawalChannels.FIELD_WORKER": "Tell the field worker",
       "withdrawalChannelPhrase.FIELD_WORKER": "tell your {{staff}}",
       "withdrawalChannels.PHONE": "Phone",
@@ -883,11 +808,11 @@
       "notice.heading.withdrawal": "Withdrawing consent",
       "notice.withdrawal": "You can withdraw your consent at any time, and it is as easy as giving it: {{channels}}. If you withdraw, we will {{effect}}. Care you have already received is not affected.",
       "notice.heading.rights": "Your rights",
-      "notice.rights": "You can: ask for a summary of your information and who we shared it with; ask us to correct, complete, update or delete it; make a complaint to us; and name a person to act for you if you die or cannot act yourself. To do this: {{channels}}. We will reply within {{days}} days.",
+      "notice.rights": "You can: ask for a summary of your information and who we shared it with; ask us to correct, complete, update or delete it; make a complaint to us; and name a person to act for you if you die or cannot act yourself. To do this: {{channels}}. We will reply within {{replyDays}} days.",
       "notice.heading.complaints": "Complaints",
       "notice.complaints": "If you have a complaint, contact us first. If you are not happy with our reply, you can complain to the Data Protection Board of India.",
       "notice.heading.contact": "Contact",
-      "notice.information": "Information: {{items}}.",
+      "notice.information": "Information: {{dataItems}}.",
       "notice.version": "Notice version {{label}} · {{org}}",
       "notice.conditionsFallback": "health problems",
       "notice.law": "unless a law requires us to keep it longer",
@@ -896,7 +821,7 @@
       "list.separator": ", ",
       "withdrawalNotice.heading": "Withdrawing your consent",
       "withdrawalNotice.stops": "If you withdraw, we will {{effect}}.",
-      "withdrawalNotice.kept": "Information already recorded is kept for {{count}} {{unit}} after {{trigger}}, unless a law requires us to keep it longer, and is then deleted.",
+      "withdrawalNotice.kept": "Information already recorded is kept for {{retentionPeriod}} {{unit}} after {{trigger}}, unless a law requires us to keep it longer, and is then deleted.",
       "withdrawalNotice.notAffected": "Care you have already received, and anything we did with your information before you withdrew, is not affected.",
       "withdrawalNotice.consentAgain": "You can give your consent again at any time.",
       "withdrawalNotice.complaints": "If you have a complaint, contact us first. If you are not happy with our reply, you can complain to the Data Protection Board of India.",

@@ -40,7 +40,8 @@ public class ConsentNoticeDomainSample {
         for (Map<?, ?> purpose : maps(sample.get("purposes"))) {
             String category = (String) purpose.get("category");
             purposes.add(new PurposeContract(UUID.randomUUID().toString(), catalogue.label(CATEGORIES, category), category, null,
-                    strings(purpose.get("dataItems")), List.of(), strings(purpose.get("tags")),
+                    strings(purpose.get(DATA_ITEMS)), List.of(), strings(purpose.get(CONDITIONS)),
+                    strings(purpose.get(COLLECTION_METHODS)), strings(purpose.get(INTERNAL_TAGS)),
                     List.of(new LinkContract(subjectTypeUuid, null, null)), null));
         }
         List<RecipientContract> recipients = strings(sample.get("recipients")).stream()

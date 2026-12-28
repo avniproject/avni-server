@@ -17,11 +17,12 @@ import java.util.stream.Collectors;
 
 /**
  * What changed between the live notice and a draft, item by item. Purposes and recipients are matched by uuid, so a
- * rename is one change and not a removal plus an addition. Six kinds need people to consent again: a purpose added, a
+ * rename is one change and not a removal plus an addition. Seven kinds need people to consent again: a purpose added, a
  * data item added (Avni's or the organisation's), an organisation data item edited after the live notice was published,
- * a disclosure tag added, a recipient added, and a longer retention. Everything else is wording only.
+ * a condition added, a collection method added, a recipient added, and a longer retention. Everything else is wording
+ * only. An internal tag is listed too, but it never reaches the notice, so its text says so and it asks for nothing.
  *
- * The label function maps keys such as "dataItems.FULL_NAME", "orgDataItems.&lt;uuid&gt;", "tags.RESEARCH" to English;
+ * The label function maps keys such as "dataItems.FULL_NAME", "orgDataItems.&lt;uuid&gt;", "conditions.DIABETES" to English;
  * a null answer shows the code itself.
  */
 public final class NoticeChangeCheck {
@@ -94,8 +95,15 @@ public final class NoticeChangeCheck {
                     "\"%s\" now also collects: %s", "\"%s\" no longer collects: %s", label, changes);
             compareItems(uuid, now.name(), was.orgDataItemUuids(), now.orgDataItemUuids(), "orgDataItems.", "dataItemAdded", "dataItemRemoved",
                     "\"%s\" now also collects: %s", "\"%s\" no longer collects: %s", label, changes);
-            compareItems(uuid, now.name(), was.tagCodes(), now.tagCodes(), "tags.", "tagAdded", "tagRemoved",
-                    "\"%s\" now also says: %s", "\"%s\" no longer says: %s", label, changes);
+            compareItems(uuid, now.name(), was.conditionCodes(), now.conditionCodes(), "conditions.", "conditionAdded", "conditionRemoved",
+                    "\"%s\" now also covers: %s", "\"%s\" no longer covers: %s", label, changes);
+            compareItems(uuid, now.name(), was.collectionMethodCodes(), now.collectionMethodCodes(), "collectionMethods.",
+                    "collectionMethodAdded", "collectionMethodRemoved",
+                    "\"%s\" now also uses: %s", "\"%s\" no longer uses: %s", label, changes);
+            compareItems(uuid, now.name(), was.internalTagCodes(), now.internalTagCodes(), "internalTags.", false,
+                    "internalTagAdded", "internalTagRemoved",
+                    "\"%s\" has a new internal tag, which the notice doesn't show: %s",
+                    "\"%s\" no longer has the internal tag, which the notice didn't show: %s", label, changes);
             if (!Objects.equals(was.translations(), now.translations())) {
                 changes.add(new NoticeChange("translationChanged", uuid, false,
                         String.format("The translations of purpose \"%s\" were edited", now.name())));
@@ -111,8 +119,14 @@ public final class NoticeChangeCheck {
     private static void compareItems(String uuid, String purposeName, Collection<String> was, Collection<String> now, String keyPrefix,
                                      String addedKind, String removedKind, String addedText, String removedText,
                                      Function<String, String> label, List<NoticeChange> changes) {
+        compareItems(uuid, purposeName, was, now, keyPrefix, true, addedKind, removedKind, addedText, removedText, label, changes);
+    }
+
+    private static void compareItems(String uuid, String purposeName, Collection<String> was, Collection<String> now, String keyPrefix,
+                                     boolean addedNeedsFreshConsent, String addedKind, String removedKind, String addedText, String removedText,
+                                     Function<String, String> label, List<NoticeChange> changes) {
         for (String code : sorted(minus(now, was))) {
-            changes.add(new NoticeChange(addedKind, uuid, true, String.format(addedText, purposeName, shown(label, keyPrefix, code))));
+            changes.add(new NoticeChange(addedKind, uuid, addedNeedsFreshConsent, String.format(addedText, purposeName, shown(label, keyPrefix, code))));
         }
         for (String code : sorted(minus(was, now))) {
             changes.add(new NoticeChange(removedKind, uuid, false, String.format(removedText, purposeName, shown(label, keyPrefix, code))));
