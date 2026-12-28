@@ -34,7 +34,10 @@ public class ConsentTemplateSetService {
     private static final Map<String, String> SENTENCES = Map.of(
             ConsentNoticeCodeCatalogue.CATEGORIES, NoticeText.CATEGORY_SENTENCE.key(),
             ConsentNoticeCodeCatalogue.COLLECTION_METHODS, NoticeText.COLLECTION_METHOD_SENTENCE.key());
-    private static final Map<String, String> PHRASES = Map.of(ConsentNoticeCodeCatalogue.WITHDRAWAL_CHANNELS, NoticeText.WITHDRAWAL_CHANNEL_PHRASE.key());
+    private static final Map<String, String> PHRASES = Map.of(
+            ConsentNoticeCodeCatalogue.WITHDRAWAL_CHANNELS, NoticeText.WITHDRAWAL_CHANNEL_PHRASE.key(),
+            ConsentNoticeCodeCatalogue.WITHDRAWAL_EFFECTS, NoticeText.WITHDRAWAL_EFFECT_PHRASE.key());
+
     /**
      * The one list that conditions, collectionMethods and internalTags replaced, and its wording keys: refused rather
      * than ignored, so a file from before the change can't lose its codes in silence.

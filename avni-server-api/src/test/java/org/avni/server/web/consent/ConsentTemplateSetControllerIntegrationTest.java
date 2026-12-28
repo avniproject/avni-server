@@ -189,6 +189,7 @@ public class ConsentTemplateSetControllerIntegrationTest extends AbstractControl
                 .andExpect(jsonPath("$.lists.internalTags[?(@.code == 'SURVEY')].sentence").isEmpty())
                 .andExpect(jsonPath("$.lists.dataItems[?(@.code == 'FULL_NAME')].groupLabel").value("Identity"))
                 .andExpect(jsonPath("$.lists.categories[?(@.code == 'SCREENING')].sentence").value("We check you for early signs of: {{conditions}}."))
+                .andExpect(jsonPath("$.lists.withdrawalEffects[?(@.code == 'STOP_NEW_ONLY')].phrase").value("stop collecting new information about you"))
                 .andExpect(jsonPath("$.lists.withdrawalChannels[?(@.code == 'FIELD_WORKER')].phrase").value("tell your {{staff}}"))
                 .andExpect(jsonPath("$.wording.conditionsFallback").value("health problems"))
                 .andExpect(jsonPath("$.wording.joinOr").value("{{first}} or {{last}}"))
