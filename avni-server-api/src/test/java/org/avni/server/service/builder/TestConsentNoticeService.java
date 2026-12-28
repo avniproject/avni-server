@@ -1,6 +1,7 @@
 package org.avni.server.service.builder;
 
 import org.avni.server.dao.UserRepository;
+import org.avni.server.dao.consent.ConsentTemplateSetRepository;
 import org.avni.server.domain.JsonObject;
 import org.avni.server.domain.Organisation;
 import org.avni.server.domain.User;
@@ -34,6 +35,8 @@ import java.util.Map;
 public class TestConsentNoticeService {
     @Autowired
     private ConsentTemplateSetService templateSetService;
+    @Autowired
+    private ConsentTemplateSetRepository templateSetRepository;
     @Autowired
     private TestWebContextService testWebContextService;
     @Autowired
@@ -130,12 +133,40 @@ public class TestConsentNoticeService {
         return contact;
     }
 
+    /**
+     * The smallest set that can be released: one data item, in two languages.
+     */
     public static JsonObject wordingSet(String name) {
         return new JsonObject()
                 .with("name", name)
                 .with("structure", new JsonObject().with("dataItems", Map.of("NAME", Map.of("group", "IDENTITY", "sensitive", false))))
                 .with("languages", new JsonObject()
-                        .with("en", Map.of("dataItems.NAME", "Name"))
-                        .with("hi_IN", Map.of("dataItems.NAME", "नाम")));
+                        .with("en", wording("dataItems.NAME", "Name", "dataItemGroup.IDENTITY", "Identity"))
+                        .with("hi_IN", wording("dataItems.NAME", "नाम", "dataItemGroup.IDENTITY", "पहचान")));
+    }
+
+    /**
+     * The texts every notice is written from whatever its codes, taken from notice.v1, plus the given keys and texts.
+     */
+    public static JsonObject wording(String... keysAndTexts) {
+        JsonObject wording = new JsonObject();
+        ((Map<?, ?>) ((Map<?, ?>) noticeV1().get("languages")).get("en")).forEach((key, text) -> {
+            if (String.valueOf(key).matches("(notice|withdrawalNotice|list)\\..*")) wording.put(String.valueOf(key), text);
+        });
+        for (int i = 0; i < keysAndTexts.length; i += 2) wording.put(keysAndTexts[i], keysAndTexts[i + 1]);
+        return wording;
+    }
+
+    /**
+     * A set released before the release check covered everything a publish needs, so what publishing itself refuses can
+     * still be tested.
+     */
+    public ConsentTemplateSet releaseUnchecked(JsonObject set, User returnTo) {
+        testWebContextService.setUser(userRepository.getDefaultSuperAdmin());
+        ConsentTemplateSet imported = templateSetService.importSet(set, null);
+        imported.release();
+        ConsentTemplateSet released = templateSetRepository.save(imported);
+        if (returnTo != null) testWebContextService.setUser(returnTo);
+        return released;
     }
 }

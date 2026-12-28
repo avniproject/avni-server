@@ -7,6 +7,7 @@ import org.avni.server.domain.JsonObject;
 import org.avni.server.domain.Locale;
 import org.avni.server.domain.consent.ConsentTemplateSet;
 import org.avni.server.domain.consent.ConsentTemplateSetLanguage;
+import org.avni.server.service.builder.TestConsentNoticeService;
 import org.avni.server.util.BadRequestError;
 import org.junit.Before;
 import org.junit.Test;
@@ -33,8 +34,8 @@ public class ConsentTemplateSetServiceTest {
     @Test
     public void releaseIsRefusedWhenALanguageMissesAKeyAndNamesTheGap() {
         ConsentTemplateSet draft = draft("notice.v2");
-        ConsentTemplateSetLanguage english = language(draft, Locale.en, "dataItems.NAME", "Name", "retention.LAST_VISIT.years", "{{count}} years after the last visit");
-        ConsentTemplateSetLanguage hindi = language(draft, Locale.hi_IN, "dataItems.NAME", "नाम");
+        ConsentTemplateSetLanguage english = completeLanguage(draft, Locale.en, "dataItems.NAME", "Name", "retention.LAST_VISIT.years", "{{retentionPeriod}} years after the last visit");
+        ConsentTemplateSetLanguage hindi = completeLanguage(draft, Locale.hi_IN, "dataItems.NAME", "नाम");
         when(languageRepository.findAllByTemplateSetAndIsVoidedFalseOrderByLocaleAsc(draft)).thenReturn(List.of(english, hindi));
 
         BadRequestError error = assertThrows(BadRequestError.class, () -> service.release(draft.getUuid(), 0));
@@ -71,7 +72,7 @@ public class ConsentTemplateSetServiceTest {
     public void blankWordingCountsAsMissing() {
         ConsentTemplateSet draft = draft("notice.v2");
         List<String> gaps = ConsentTemplateSetService.releaseGaps(draft.getStructure(),
-                List.of(language(draft, Locale.en, "rights.ACCESS", "  ")));
+                List.of(completeLanguage(draft, Locale.en, "rights.ACCESS", "  ")));
         assertEquals(List.of("en has no wording for rights.ACCESS"), gaps);
     }
 
@@ -80,8 +81,8 @@ public class ConsentTemplateSetServiceTest {
         ConsentTemplateSet draft = draft("notice.v2");
         draft.getStructure().put("dataItems", Map.of("NAME", Map.of("group", "IDENTITY")));
         when(languageRepository.findAllByTemplateSetAndIsVoidedFalseOrderByLocaleAsc(draft)).thenReturn(List.of(
-                language(draft, Locale.en, "dataItems.NAME", "Name"),
-                language(draft, Locale.ka_IN, "dataItems.NAME", "ಹೆಸರು")));
+                completeLanguage(draft, Locale.en, "dataItems.NAME", "Name", "dataItemGroup.IDENTITY", "Identity"),
+                completeLanguage(draft, Locale.ka_IN, "dataItems.NAME", "ಹೆಸರು", "dataItemGroup.IDENTITY", "ಗುರುತು")));
         when(templateSetRepository.save(draft)).thenReturn(draft);
 
         service.release(draft.getUuid(), 0);
@@ -175,6 +176,31 @@ public class ConsentTemplateSetServiceTest {
         assertTrue(error.getMessage(), error.getMessage().contains("has no mr_IN wording. It has: en"));
     }
 
+    @Test
+    public void aStructureWithTheOldListOfTagsIsRefusedNamingTheThreeListsThatReplacedIt() {
+        JsonObject structure = new JsonObject()
+                .with("tags", Map.of("DIABETES", Map.of("group", "DOMAIN", "disclosure", false)))
+                .with("domainSamples", Map.of("HEALTH", Map.of("purposes", List.of(Map.of("category", "SCREENING", "tags", List.of("DIABETES"))))))
+                .with("internalTags", Map.of("SURVEY", Map.of("group", "ACTIVITY", "disclosure", true)));
+
+        BadRequestError error = assertThrows(BadRequestError.class, () -> ConsentTemplateSetService.validateStructure(structure));
+
+        assertEquals("The structure can't be saved: tags is now three lists: put each code in conditions, collectionMethods or internalTags; " +
+                "internalTags.SURVEY has disclosure, which is no longer read: a code that adds a sentence goes in collectionMethods; " +
+                "domainSamples.HEALTH has a purpose with tags: put each code in its conditions, collectionMethods or internalTags", error.getMessage());
+    }
+
+    @Test
+    public void wordingUnderTheOldTagKeysIsRefusedNamingTheNewOnes() {
+        JsonObject content = new JsonObject().with("tags.DIABETES", "Diabetes").with("tagGroup.DOMAIN", "Domain").with("disclosureSentence.SMS", "We may send you SMS.");
+
+        BadRequestError error = assertThrows(BadRequestError.class, () -> ConsentTemplateSetService.validateContent(content));
+
+        assertEquals("The wording can't be saved: disclosureSentence.SMS is now collectionMethodSentence.SMS; " +
+                "tagGroup.DOMAIN is now collectionMethodGroup.DOMAIN or internalTagGroup.DOMAIN; " +
+                "tags.DIABETES is now conditions.DIABETES, collectionMethods.DIABETES or internalTags.DIABETES", error.getMessage());
+    }
+
     private ConsentTemplateSet draft(String name) {
         ConsentTemplateSet templateSet = new ConsentTemplateSet();
         templateSet.assignUUID();
@@ -193,6 +219,12 @@ public class ConsentTemplateSetServiceTest {
         JsonObject content = new JsonObject();
         for (int i = 0; i < keysAndTexts.length; i += 2) content.put(keysAndTexts[i], keysAndTexts[i + 1]);
         language.setContent(content);
+        return language;
+    }
+
+    private ConsentTemplateSetLanguage completeLanguage(ConsentTemplateSet templateSet, Locale locale, String... keysAndTexts) {
+        ConsentTemplateSetLanguage language = language(templateSet, locale);
+        language.setContent(TestConsentNoticeService.wording(keysAndTexts));
         return language;
     }
 

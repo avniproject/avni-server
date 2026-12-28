@@ -201,11 +201,11 @@ public class NoticePublishTextIntegrationTest extends AbstractControllerIntegrat
     }
 
     /**
-     * A Health sample draft moved onto the given released set, published: refused, nothing published, still a draft.
+     * A Health sample draft moved onto the given set, released before today's release check, published: refused, nothing published, still a draft.
      */
     private String publishOn(JsonObject set) throws Exception {
         String draftUuid = healthSampleDraft();
-        ConsentTemplateSet released = testConsentNoticeService.releaseSet(set, organisationData.getUser());
+        ConsentTemplateSet released = testConsentNoticeService.releaseUnchecked(set, organisationData.getUser());
         ConsentNoticeVersion draft = versionRepository.findByUuid(draftUuid);
         draft.setTemplateSet(released);
         draft.setVersion(draft.getVersion() + 1);

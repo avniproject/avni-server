@@ -6,6 +6,7 @@ import org.avni.server.domain.Organisation;
 import org.avni.server.domain.User;
 import org.avni.server.domain.accessControl.AvniAccessException;
 import org.avni.server.framework.security.UserContextHolder;
+import org.avni.server.service.builder.TestConsentNoticeService;
 import org.avni.server.service.builder.TestDataSetupService;
 import org.avni.server.util.BadRequestError;
 import org.avni.server.web.TestWebContextService;
@@ -184,9 +185,9 @@ public class ConsentTemplateSetControllerIntegrationTest extends AbstractControl
                 .with("name", name)
                 .with("structure", new JsonObject().with("dataItems", Map.of("NAME", Map.of("group", "IDENTITY", "sensitive", false))))
                 .with("languages", new JsonObject()
-                        .with("en", Map.of("dataItems.NAME", "Name"))
-                        .with("hi_IN", Map.of("dataItems.NAME", "नाम"))
-                        .with("ka_IN", Map.of("dataItems.NAME", kannadaName)));
+                        .with("en", TestConsentNoticeService.wording("dataItems.NAME", "Name", "dataItemGroup.IDENTITY", "Identity"))
+                        .with("hi_IN", TestConsentNoticeService.wording("dataItems.NAME", "नाम", "dataItemGroup.IDENTITY", "पहचान"))
+                        .with("ka_IN", TestConsentNoticeService.wording("dataItems.NAME", kannadaName, "dataItemGroup.IDENTITY", "ಗುರುತು")));
     }
 
     /**

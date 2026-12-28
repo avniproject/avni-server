@@ -34,8 +34,8 @@ public class NoticeWording {
     }
 
     /**
-     * The text with its blanks filled. Only the blanks {@link NoticeText} allows in it are, so a set that passed the
-     * release check and one that didn't are told apart the same way here.
+     * The text with its blanks filled. Only the blanks {@link NoticeText} allows in it are, as the release
+     * check expects; any other refuses the notice.
      */
     public String render(NoticeText text, Map<String, String> values, String... codeParts) {
         Map<String, String> fillable = new HashMap<>(values);

@@ -3,6 +3,8 @@ package org.avni.server.service.consent;
 import org.avni.server.domain.Locale;
 import org.avni.server.util.BadRequestError;
 
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -17,6 +19,11 @@ import java.util.regex.Pattern;
 public class NoticeTemplateRenderer {
     public static final Set<String> KNOWN = Set.of("org", "staff", "type", "label", "conditions", "forms", "dataItems",
             "recipientNames", "recipientPurposes", "retentionPeriod", "unit", "trigger", "channels", "effect", "replyDays", "first", "last");
+    /**
+     * Blanks that had another name before 19.0, so wording still using one is refused with the name to use.
+     */
+    private static final Map<String, String> RENAMED = Map.of("items", "dataItems", "names", "recipientNames", "purposes", "recipientPurposes",
+            "count", "retentionPeriod", "days", "replyDays");
     public static final String JOIN_OR = "list.join.or";
     public static final String JOIN_AND = "list.join.and";
     public static final String SEPARATOR = "list.separator";
@@ -35,22 +42,37 @@ public class NoticeTemplateRenderer {
      * refusal. Values are written as they are: a value is never filled in turn.
      */
     public String render(String key, String template, Map<String, String> values) {
+        Set<String> fillable = new HashSet<>();
+        values.forEach((name, value) -> {
+            if (value != null) fillable.add(name);
+        });
+        List<String> problems = problems(key, template, fillable);
+        if (!problems.isEmpty()) throw new BadRequestError("%s", String.format("Avni's wording set %s (%s) %s", setName, locale, problems.get(0)));
         Matcher matcher = BLANK.matcher(template);
         StringBuilder text = new StringBuilder();
+        while (matcher.find()) matcher.appendReplacement(text, Matcher.quoteReplacement(values.get(matcher.group(1))));
+        matcher.appendTail(text);
+        return text.toString();
+    }
+
+    /**
+     * What is wrong with a template's blanks when only {@code fillable} can be filled in it, each blank once.
+     */
+    static List<String> problems(String key, String template, Set<String> fillable) {
+        Set<String> problems = new LinkedHashSet<>();
+        Matcher matcher = BLANK.matcher(template);
         while (matcher.find()) {
             String name = matcher.group(1);
-            if (!KNOWN.contains(name))
-                throw new BadRequestError("Avni's wording set %s (%s) uses {{%s}} in %s, which the server doesn't know how to fill", setName, locale, name, key);
-            String value = values.get(name);
-            if (value == null)
-                throw new BadRequestError("Avni's wording set %s (%s) uses {{%s}} in %s, which can't be filled there", setName, locale, name, key);
-            matcher.appendReplacement(text, Matcher.quoteReplacement(value));
+            if (RENAMED.containsKey(name))
+                problems.add(String.format("uses {{%s}} in %s, which is now called {{%s}}", name, key, RENAMED.get(name)));
+            else if (!KNOWN.contains(name))
+                problems.add(String.format("uses {{%s}} in %s, which the server doesn't know how to fill", name, key));
+            else if (!fillable.contains(name))
+                problems.add(String.format("uses {{%s}} in %s, which can't be filled there", name, key));
         }
-        matcher.appendTail(text);
         String rest = BLANK.matcher(template).replaceAll("");
-        if (rest.contains("{{") || rest.contains("}}"))
-            throw new BadRequestError("Avni's wording set %s (%s) has a blank in %s that isn't written as {{name}}", setName, locale, key);
-        return text.toString();
+        if (rest.contains("{{") || rest.contains("}}")) problems.add(String.format("has a blank in %s that isn't written as {{name}}", key));
+        return List.copyOf(problems);
     }
 
     /**

@@ -18,8 +18,8 @@ import java.util.stream.Collectors;
 /**
  * Avni's notice wording. A set's structure holds the codes of each list; each language row maps a key to
  * the text in that language. Every code of a list needs a label in every language, under the key
- * {@code <list>.<CODE>} (for example {@code dataItems.NAME}); any other key, such as a whole retention
- * sentence, must be present in every language once it is present in one.
+ * {@code <list>.<CODE>} (for example {@code dataItems.NAME}), and every text a notice is written from
+ * ({@link NoticeText}) must be there; any other key must be present in every language once it is present in one.
  */
 @Service
 public class ConsentTemplateSetService {
@@ -28,6 +28,15 @@ public class ConsentTemplateSetService {
     public static final String DEPRECATED_IN = "deprecatedIn";
     public static final String REPLACED_BY = "replacedBy";
     private static final int MAX_GAPS_NAMED = 20;
+    /**
+     * The one list that conditions, collectionMethods and internalTags replaced, and its wording keys: refused rather
+     * than ignored, so a file from before the change can't lose its codes in silence.
+     */
+    private static final String OLD_TAGS = "tags";
+    private static final Map<String, String> OLD_KEYS = Map.of(
+            "tags.", "conditions.%1$s, collectionMethods.%1$s or internalTags.%1$s",
+            "tagGroup.", "collectionMethodGroup.%1$s or internalTagGroup.%1$s",
+            "disclosureSentence.", "collectionMethodSentence.%1$s");
 
     private final ConsentTemplateSetRepository templateSetRepository;
     private final ConsentTemplateSetLanguageRepository languageRepository;
@@ -208,31 +217,19 @@ public class ConsentTemplateSetService {
                 .with("lists", lists);
     }
 
+    /**
+     * Everything missing or wrong in the set's wording, by language and key; none when it can be released.
+     */
     public static List<String> releaseGaps(JsonObject structure, List<ConsentTemplateSetLanguage> languages) {
-        List<String> gaps = new ArrayList<>();
-        if (languages.stream().noneMatch(language -> Locale.en.equals(language.getLocale())))
-            gaps.add("English is missing");
-        Set<String> requiredKeys = new TreeSet<>();
-        for (String list : CODE_LISTS) {
-            codesOf(structure, list).keySet().forEach(code -> requiredKeys.add(list + "." + code));
-        }
-        languages.forEach(language -> requiredKeys.addAll(language.getContent().keySet()));
-        for (ConsentTemplateSetLanguage language : languages) {
-            JsonObject content = language.getContent();
-            for (String key : requiredKeys) {
-                Object text = content.get(key);
-                if (!(text instanceof String s) || s.isBlank())
-                    gaps.add(String.format("%s has no wording for %s", language.getLocale().name(), key));
-            }
-        }
-        return gaps;
+        return NoticeWordingCheck.gaps(structure, languages);
     }
 
     public static void validateStructure(JsonObject structure) {
         if (structure == null) throw new BadRequestError("The structure is missing");
         List<String> problems = new ArrayList<>();
+        if (structure.containsKey(OLD_TAGS)) problems.add("tags is now three lists: put each code in conditions, collectionMethods or internalTags");
         for (String key : structure.keySet()) {
-            if (!CODE_LISTS.contains(key))
+            if (!OLD_TAGS.equals(key) && !CODE_LISTS.contains(key))
                 problems.add(String.format("%s is not one of %s", key, String.join(", ", CODE_LISTS)));
         }
         for (String list : CODE_LISTS) {
@@ -248,6 +245,10 @@ public class ConsentTemplateSetService {
                     problems.add(String.format("%s.%s must be an object", list, code));
             });
             codes.forEach((code, attributes) -> {
+                if (attributes.containsKey("disclosure"))
+                    problems.add(String.format("%s.%s has disclosure, which is no longer read: a code that adds a sentence goes in collectionMethods", list, code));
+                if (attributes.get("purposes") instanceof List<?> purposes && purposes.stream().anyMatch(purpose -> purpose instanceof Map<?, ?> map && map.containsKey(OLD_TAGS)))
+                    problems.add(String.format("%s.%s has a purpose with tags: put each code in its conditions, collectionMethods or internalTags", list, code));
                 Object replacedBy = attributes.get(REPLACED_BY);
                 if (replacedBy != null && attributes.get(DEPRECATED_IN) == null)
                     problems.add(String.format("%s.%s names a replacement but is not retired", list, code));
@@ -267,6 +268,11 @@ public class ConsentTemplateSetService {
                 .collect(Collectors.toList());
         if (!notText.isEmpty())
             throw new BadRequestError("The wording can't be saved: %s must be text", describe(notText));
+        List<String> oldKeys = new ArrayList<>();
+        new TreeSet<>(content.keySet()).forEach(key -> OLD_KEYS.forEach((old, now) -> {
+            if (key.startsWith(old)) oldKeys.add(String.format("%s is now %s", key, String.format(now, key.substring(old.length()))));
+        }));
+        if (!oldKeys.isEmpty()) throw new BadRequestError("The wording can't be saved: %s", describe(oldKeys));
     }
 
     public static Locale parseLocale(String locale) {
