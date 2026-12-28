@@ -24,11 +24,11 @@ public class ConsentNoticeChangeCheckTest {
     }
 
     private static PurposeSnapshot purpose(String uuid, String name) {
-        return new PurposeSnapshot(uuid, name, "CARE", "detail", Set.of("FULL_NAME"), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Map.of());
+        return new PurposeSnapshot(uuid, name, "CARE", true, "detail", Set.of("FULL_NAME"), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Map.of());
     }
 
     private static PurposeSnapshot withItems(PurposeSnapshot p, Set<String> codes, Set<String> orgItems, Set<String> conditions, Set<String> methods, Set<String> internalTags) {
-        return new PurposeSnapshot(p.uuid(), p.name(), p.categoryCode(), p.detail(), codes, orgItems, conditions, methods, internalTags, p.links(), p.translations());
+        return new PurposeSnapshot(p.uuid(), p.name(), p.categoryCode(), p.printsConditions(), p.detail(), codes, orgItems, conditions, methods, internalTags, p.links(), p.translations());
     }
 
     private static RecipientSnapshot recipient(String uuid) {
@@ -112,6 +112,52 @@ public class ConsentNoticeChangeCheckTest {
     }
 
     @Test
+    public void aConditionTheCategorysSentenceDoesNotSayIsListedWithoutAskingPeopleAgain() {
+        NoticeSnapshot without = purposeIn("NUTRITION", false);
+        NoticeSnapshot with = purposeIn("NUTRITION", false, "DIABETES");
+
+        NoticeChange added = only(compare(without, with), "conditionAdded", false);
+        assertEquals("\"Care\" has a new condition or topic, which the notice doesn't show: Diabetes", added.text());
+        NoticeChange removed = only(compare(with, without), "conditionRemoved", false);
+        assertEquals("\"Care\" no longer has the condition or topic, which the notice didn't show: Diabetes", removed.text());
+    }
+
+    @Test
+    public void aConditionAddedUnderACategoryTheSetDoesNotHaveNeedsFreshConsent() {
+        only(compare(purposeIn("GONE", null), purposeIn("GONE", null, "DIABETES")), "conditionAdded", true);
+    }
+
+    /**
+     * The condition was there, unsaid; the new category's sentence says it, so the notice does now.
+     */
+    @Test
+    public void aCategoryChangeThatStartsSayingAConditionNeedsFreshConsent() {
+        List<NoticeChange> changes = compare(purposeIn("NUTRITION", false, "DIABETES"), purposeIn("SCREENING", true, "DIABETES"));
+
+        assertEquals(changes.toString(), List.of("purposeEdited", "conditionAdded"), changes.stream().map(NoticeChange::kind).toList());
+        assertTrue(changes.get(1).needsFreshConsent());
+        assertEquals("\"Care\" now also covers: Diabetes", changes.get(1).text());
+    }
+
+    @Test
+    public void aConditionAddedWithACategoryChangeGoesByTheNewCategorysSentence() {
+        List<NoticeChange> toSilent = compare(purposeIn("SCREENING", true), purposeIn("NUTRITION", false, "DIABETES"));
+        assertEquals(List.of(false, false), toSilent.stream().map(NoticeChange::needsFreshConsent).toList());
+        List<NoticeChange> toSaying = compare(purposeIn("NUTRITION", false), purposeIn("SCREENING", true, "DIABETES"));
+        assertEquals(List.of(false, true), toSaying.stream().map(NoticeChange::needsFreshConsent).toList());
+        List<NoticeChange> toUnknown = compare(purposeIn("NUTRITION", false, "DIABETES"), purposeIn("GONE", null, "DIABETES"));
+        List<NoticeChange> fromUnknown = compare(purposeIn("GONE", null, "DIABETES"), purposeIn("SCREENING", true, "DIABETES"));
+        assertEquals(List.of(false, true), fromUnknown.stream().map(NoticeChange::needsFreshConsent).toList());
+        assertEquals(List.of(false, true), toUnknown.stream().map(NoticeChange::needsFreshConsent).toList());
+    }
+
+    private static NoticeSnapshot purposeIn(String category, Boolean printsConditions, String... conditions) {
+        PurposeSnapshot p = new PurposeSnapshot("p1", "Care", category, printsConditions, "detail", Set.of("FULL_NAME"), Set.of(), Set.of(conditions),
+                Set.of(), Set.of(), Set.of(), Map.of());
+        return notice(List.of(p), List.of(recipient("r1")));
+    }
+
+    @Test
     public void collectionMethodAddedNeedsFreshConsent() {
         PurposeSnapshot p = withItems(purpose("p1", "Care"), Set.of("FULL_NAME"), Set.of(), Set.of(), Set.of("HOME_VISITS"), Set.of());
         NoticeChange change = only(compare(base(), notice(List.of(p), List.of(recipient("r1")))), "collectionMethodAdded", true);
@@ -187,7 +233,7 @@ public class ConsentNoticeChangeCheckTest {
 
     @Test
     public void translationEditIsWordingOnly() {
-        PurposeSnapshot p = new PurposeSnapshot("p1", "Care", "CARE", "detail", Set.of("FULL_NAME"), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Map.of("hi_IN.name", "देखभाल"));
+        PurposeSnapshot p = new PurposeSnapshot("p1", "Care", "CARE", true, "detail", Set.of("FULL_NAME"), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Map.of("hi_IN.name", "देखभाल"));
         NoticeChange change = only(compare(base(), notice(List.of(p), List.of(recipient("r1")))), "translationChanged", false);
         assertEquals("p1", change.elementUuid());
     }
@@ -232,7 +278,7 @@ public class ConsentNoticeChangeCheckTest {
 
     @Test
     public void categoryOrDetailEditIsWordingOnly() {
-        PurposeSnapshot p = new PurposeSnapshot("p1", "Care", "RESEARCH", "new detail", Set.of("FULL_NAME"), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Map.of());
+        PurposeSnapshot p = new PurposeSnapshot("p1", "Care", "RESEARCH", true, "new detail", Set.of("FULL_NAME"), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Map.of());
         only(compare(base(), notice(List.of(p), List.of(recipient("r1")))), "purposeEdited", false);
     }
 

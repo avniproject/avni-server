@@ -57,7 +57,7 @@ public class NoticeSnapshotBuilder {
             putLabels(labels, catalogue, CONDITIONS, purpose.getConditionCodes());
             putLabels(labels, catalogue, COLLECTION_METHODS, purpose.getCollectionMethodCodes());
             putLabels(labels, catalogue, INTERNAL_TAGS, purpose.getInternalTagCodes());
-            return purposeOf(purpose, tree.linksOf(purpose));
+            return purposeOf(purpose, tree.linksOf(purpose), catalogue);
         }).toList();
         Map<String, DateTime> modified = new HashMap<>();
         tree.orgDataItemsByUuid().values().forEach(item -> {
@@ -75,13 +75,18 @@ public class NoticeSnapshotBuilder {
         codes.forEach(code -> labels.put(list + "." + code, catalogue.label(list, code)));
     }
 
-    private static PurposeSnapshot purposeOf(ConsentNoticePurpose purpose, List<ConsentNoticePurposeLink> links) {
+    private static PurposeSnapshot purposeOf(ConsentNoticePurpose purpose, List<ConsentNoticePurposeLink> links, ConsentNoticeCodeCatalogue catalogue) {
         Set<String> linkKeys = new LinkedHashSet<>();
         links.forEach(link -> linkKeys.add(ConsentNoticeTreeService.toContract(link).toString()));
-        return new PurposeSnapshot(purpose.getUuid(), purpose.getName(), purpose.getCategoryCode(), purpose.getDetail(),
+        return new PurposeSnapshot(purpose.getUuid(), purpose.getName(), purpose.getCategoryCode(), printsConditions(purpose.getCategoryCode(), catalogue), purpose.getDetail(),
                 set(purpose.getDataItemCodes()), set(purpose.getOrgDataItemUuids()), set(purpose.getConditionCodes()),
                 set(purpose.getCollectionMethodCodes()), set(purpose.getInternalTagCodes()), linkKeys,
                 purpose.getTranslations() == null ? Map.of() : purpose.getTranslations());
+    }
+
+    private static Boolean printsConditions(String category, ConsentNoticeCodeCatalogue catalogue) {
+        if (!catalogue.has(CATEGORIES, category)) return null;
+        return catalogue.englishText(NoticeText.CATEGORY_SENTENCE.key(category)).map(sentence -> sentence.contains("{{conditions}}")).orElse(null);
     }
 
     private static RecipientSnapshot recipientOf(ConsentNoticeRecipient recipient) {

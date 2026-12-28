@@ -20,9 +20,14 @@ public record NoticeSnapshot(String templateSetUuid,
                              List<PurposeSnapshot> purposes,
                              List<RecipientSnapshot> recipients,
                              Map<String, Object> contact) {
+    /**
+     * @param printsConditions whether the category's sentence names the purpose's conditions, so that the notice says
+     *                         them; null when the version's wording set doesn't tell
+     */
     public record PurposeSnapshot(String uuid,
                                   String name,
                                   String categoryCode,
+                                  Boolean printsConditions,
                                   String detail,
                                   Set<String> dataItemCodes,
                                   Set<String> orgDataItemUuids,

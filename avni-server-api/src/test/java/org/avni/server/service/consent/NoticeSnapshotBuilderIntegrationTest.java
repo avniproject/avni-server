@@ -106,6 +106,7 @@ public class NoticeSnapshotBuilderIntegrationTest extends AbstractControllerInte
         PurposeSnapshot first = snapshot.purposes().get(0);
         assertEquals("Screening", first.name());
         assertEquals("SCREENING", first.categoryCode());
+        assertEquals("its sentence names the conditions", Boolean.TRUE, first.printsConditions());
         assertEquals("Checks at the camp", first.detail());
         assertEquals(Set.of("FULL_NAME"), first.dataItemCodes());
         assertEquals(Set.of(item.getUuid()), first.orgDataItemUuids());

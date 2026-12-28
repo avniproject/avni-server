@@ -19,8 +19,8 @@ import java.util.stream.Collectors;
  * What changed between the live notice and a draft, item by item. Purposes and recipients are matched by uuid, so a
  * rename is one change and not a removal plus an addition. Seven kinds need people to consent again: a purpose added, a
  * data item added (Avni's or the organisation's), an organisation data item edited after the live notice was published,
- * a condition added, a collection method added, a recipient added, and a longer retention. Everything else is wording
- * only. An internal tag is listed too, but it never reaches the notice, so its text says so and it asks for nothing.
+ * a condition the notice newly says, a collection method added, a recipient added, and a longer retention. Everything
+ * else is wording only. An internal tag is listed too, but it never reaches the notice, so its text says so and it asks for nothing.
  *
  * The label function maps keys such as "dataItems.FULL_NAME", "orgDataItems.&lt;uuid&gt;", "conditions.DIABETES" to English;
  * a null answer shows the code itself.
@@ -95,8 +95,7 @@ public final class NoticeChangeCheck {
                     "\"%s\" now also collects: %s", "\"%s\" no longer collects: %s", label, changes);
             compareItems(uuid, now.name(), was.orgDataItemUuids(), now.orgDataItemUuids(), "orgDataItems.", "dataItemAdded", "dataItemRemoved",
                     "\"%s\" now also collects: %s", "\"%s\" no longer collects: %s", label, changes);
-            compareItems(uuid, now.name(), was.conditionCodes(), now.conditionCodes(), "conditions.", "conditionAdded", "conditionRemoved",
-                    "\"%s\" now also covers: %s", "\"%s\" no longer covers: %s", label, changes);
+            compareConditions(uuid, was, now, label, changes);
             compareItems(uuid, now.name(), was.collectionMethodCodes(), now.collectionMethodCodes(), "collectionMethods.",
                     "collectionMethodAdded", "collectionMethodRemoved",
                     "\"%s\" now also uses: %s", "\"%s\" no longer uses: %s", label, changes);
@@ -114,6 +113,26 @@ public final class NoticeChangeCheck {
                 changes.add(new NoticeChange("purposeRemoved", uuid, false, String.format("Purpose \"%s\" was removed", was.name())));
             }
         });
+    }
+
+    /**
+     * A condition reaches the notice only through the category's sentence. One the notice newly says needs people to
+     * consent again, whether it was added or a new category's sentence now says it; one it doesn't say is only listed.
+     * When the wording set doesn't tell, it is taken as said: doubt resolves toward asking people again.
+     */
+    private static void compareConditions(String uuid, PurposeSnapshot was, PurposeSnapshot now, Function<String, String> label, List<NoticeChange> changes) {
+        boolean saidBefore = !Boolean.FALSE.equals(was.printsConditions());
+        boolean saidNow = !Boolean.FALSE.equals(now.printsConditions());
+        boolean maybeUnsaidBefore = !saidBefore || (was.printsConditions() == null && !Objects.equals(was.categoryCode(), now.categoryCode()));
+        Set<String> before = saidNow && maybeUnsaidBefore ? Set.of() : was.conditionCodes();
+        for (String code : sorted(minus(now.conditionCodes(), before))) {
+            changes.add(new NoticeChange("conditionAdded", uuid, saidNow, String.format(saidNow ? "\"%s\" now also covers: %s"
+                    : "\"%s\" has a new condition or topic, which the notice doesn't show: %s", now.name(), shown(label, "conditions.", code))));
+        }
+        for (String code : sorted(minus(was.conditionCodes(), now.conditionCodes()))) {
+            changes.add(new NoticeChange("conditionRemoved", uuid, false, String.format(saidBefore ? "\"%s\" no longer covers: %s"
+                    : "\"%s\" no longer has the condition or topic, which the notice didn't show: %s", now.name(), shown(label, "conditions.", code))));
+        }
     }
 
     private static void compareItems(String uuid, String purposeName, Collection<String> was, Collection<String> now, String keyPrefix,
