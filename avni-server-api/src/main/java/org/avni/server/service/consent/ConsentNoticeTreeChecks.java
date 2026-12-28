@@ -124,7 +124,7 @@ public class ConsentNoticeTreeChecks {
         }
         if (catalogue.has(CATEGORIES, purpose.categoryCode()) && catalogue.placeholders(purpose.categoryCode()).contains("conditions")
                 && purpose.conditionCodes().isEmpty()) {
-            String fallback = catalogue.englishText("notice.conditionsFallback").orElse("the conditions in this purpose");
+            String fallback = catalogue.englishText(NoticeText.CONDITIONS_FALLBACK.key()).orElse("the conditions in this purpose");
             result.warning(PURPOSE, uuid, label, "conditionCodes", purpose.categoryCode(), null,
                     String.format("choose at least one condition or topic, or the notice will say \"%s\"", fallback));
         }

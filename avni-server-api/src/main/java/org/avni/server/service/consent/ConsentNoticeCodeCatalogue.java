@@ -106,6 +106,14 @@ public class ConsentNoticeCodeCatalogue {
         return groups;
     }
 
+    /**
+     * The codes of the headings a notice can open with: every {@code heading.<code>} key in the English wording.
+     */
+    public List<String> headings() {
+        String prefix = HEADING + ".";
+        return english.keySet().stream().filter(key -> key.startsWith(prefix)).map(key -> key.substring(prefix.length())).toList();
+    }
+
     public List<String> placeholders(String category) {
         Object placeholders = attributes(CATEGORIES, category).get("placeholders");
         if (!(placeholders instanceof List<?> list)) return List.of();

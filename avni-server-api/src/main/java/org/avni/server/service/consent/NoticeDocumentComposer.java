@@ -12,6 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 
+import static org.avni.server.service.consent.NoticeText.*;
+
 /**
  * Writes a notice version's text in one language, with its withdrawal notice, from the version's parts (read through
  * {@link ConsentNoticeTreeService#read(ConsentNoticeVersion)}), the version's Avni wording set in that language, the
@@ -24,8 +26,6 @@ import java.util.*;
  */
 @Service
 public class NoticeDocumentComposer {
-    public static final String LAW_KEY = "notice.law";
-
     private final ConsentNoticeTreeService treeService;
     private final ConsentTemplateSetLanguageRepository languageRepository;
     private final OrganisationConfigService organisationConfigService;
@@ -92,37 +92,37 @@ public class NoticeDocumentComposer {
             values.put("retentionPeriod", version.getRetentionCount() == null ? null : String.valueOf(version.getRetentionCount()));
             values.put("replyDays", version.getReplyDays() == null ? null : String.valueOf(version.getReplyDays()));
             values.put("channels", wording.joinOr(version.getWithdrawalChannels().stream()
-                    .map(channel -> wording.render("withdrawalChannelPhrase." + channel, values)).toList()));
+                    .map(channel -> wording.render(WITHDRAWAL_CHANNEL_PHRASE, values, channel)).toList()));
             values.put("effect", effect());
         }
 
         NoticeDocument document() {
-            String retention = wording.render("retentionSentence." + version.getRetentionTrigger() + "." + version.getRetentionUnit(), values);
-            NoticeSection contactSection = section(wording.text("notice.heading.contact"), List.of(),
+            String retention = wording.render(RETENTION_SENTENCE, values, version.getRetentionTrigger(), version.getRetentionUnit());
+            NoticeSection contactSection = section(wording.text(CONTACT_HEADING), List.of(),
                     List.of(contactText("publicName"), contactValue("name"), contactText("role"),
                             contactValue("phone"), contactValue("email"), contactValue("website")));
 
             List<NoticeSection> sections = new ArrayList<>();
-            sections.add(section(version.getHeadingCode() == null ? null : wording.text("heading." + version.getHeadingCode()),
-                    List.of(wording.render("notice.opening", values)), List.of()));
-            sections.add(section(wording.text("notice.heading.purposes"), List.of(), List.of()));
+            sections.add(section(version.getHeadingCode() == null ? null : wording.text(HEADING_LABEL, version.getHeadingCode()),
+                    List.of(wording.render(OPENING, values)), List.of()));
+            sections.add(section(wording.text(PURPOSES_HEADING), List.of(), List.of()));
             for (ConsentNoticePurpose purpose : tree.purposes()) sections.add(purposeSection(purpose));
-            sections.add(section(wording.text("notice.heading.recipients"), List.of(wording.render("notice.recipients.intro", values)),
+            sections.add(section(wording.text(RECIPIENTS_HEADING), List.of(wording.render(RECIPIENTS_INTRO, values)),
                     tree.recipients().stream().map(this::recipientSentence).toList()));
-            sections.add(section(wording.text("notice.heading.retention"), List.of(retention), List.of()));
-            sections.add(section(wording.text("notice.heading.withdrawal"), List.of(wording.render("notice.withdrawal", values)), List.of()));
-            sections.add(section(wording.text("notice.heading.rights"), List.of(wording.render("notice.rights", values)), List.of()));
-            sections.add(section(wording.text("notice.heading.complaints"), List.of(wording.render("notice.complaints", values)), List.of()));
+            sections.add(section(wording.text(RETENTION_HEADING), List.of(retention), List.of()));
+            sections.add(section(wording.text(WITHDRAWAL_HEADING), List.of(wording.render(WITHDRAWAL, values)), List.of()));
+            sections.add(section(wording.text(RIGHTS_HEADING), List.of(wording.render(RIGHTS, values)), List.of()));
+            sections.add(section(wording.text(COMPLAINTS_HEADING), List.of(wording.render(COMPLAINTS, values)), List.of()));
             sections.add(contactSection);
-            if (values.get("label") != null) sections.add(section(null, List.of(wording.render("notice.version", values)), List.of()));
+            if (values.get("label") != null) sections.add(section(null, List.of(wording.render(VERSION, values)), List.of()));
 
             List<NoticeSection> withdrawalSections = List.of(
-                    section(wording.text("withdrawalNotice.heading"), List.of(
-                            wording.render("withdrawalNotice.stops", values),
+                    section(wording.text(WITHDRAWAL_NOTICE_HEADING), List.of(
+                            wording.render(WITHDRAWAL_NOTICE_STOPS, values),
                             retention,
-                            wording.render("withdrawalNotice.notAffected", values),
-                            wording.render("withdrawalNotice.consentAgain", values),
-                            wording.render("withdrawalNotice.complaints", values)), List.of()),
+                            wording.render(WITHDRAWAL_NOTICE_NOT_AFFECTED, values),
+                            wording.render(WITHDRAWAL_NOTICE_CONSENT_AGAIN, values),
+                            wording.render(WITHDRAWAL_NOTICE_COMPLAINTS, values)), List.of()),
                     contactSection);
 
             checkLawSentence(retention, sections, withdrawalSections);
@@ -131,18 +131,18 @@ public class NoticeDocumentComposer {
 
         /**
          * The notice and the withdrawal notice must each say that a law may require keeping information longer. A set
-         * with a {@value #LAW_KEY} text (notice.v1 has one) must have that text inside the retention sentence, and the
+         * with a {@link NoticeText#LAW} text (notice.v1 has one) must have that text inside the retention sentence, and the
          * retention sentence in both parts; a publish whose retention sentence lacks it is refused.
          * <p>
-         * A set with no {@value #LAW_KEY} key keeps the behaviour from before the key existed: there is nothing to
+         * A set with no {@link NoticeText#LAW} key keeps the behaviour from before the key existed: there is nothing to
          * compare against, so only the retention sentence itself is required in both parts, and its wording is trusted.
          */
         private void checkLawSentence(String retention, List<NoticeSection> sections, List<NoticeSection> withdrawalSections) {
-            String law = wording.optionalText(LAW_KEY).map(text -> wording.render(LAW_KEY, values)).orElse(retention);
+            String law = wording.has(LAW) ? wording.render(LAW, values) : retention;
             if (law.isBlank() || !retention.contains(law) || !says(sections, law) || !says(withdrawalSections, law))
                 throw new BadRequestError("Avni's wording set %s (%s) doesn't say that a law may require keeping information longer: " +
                         "its retention sentence for %s %s must include %s", wording.setName(), locale,
-                        version.getRetentionTrigger(), version.getRetentionUnit(), wording.optionalText(LAW_KEY).isPresent() ? LAW_KEY : "it");
+                        version.getRetentionTrigger(), version.getRetentionUnit(), wording.has(LAW) ? LAW.key() : "it");
         }
 
         private static boolean says(List<NoticeSection> sections, String text) {
@@ -151,32 +151,28 @@ public class NoticeDocumentComposer {
 
         private String effect() {
             String code = version.getWithdrawalEffect();
-            String phraseKey = "withdrawalEffectPhrase." + code;
-            return wording.optionalText(phraseKey).isPresent()
-                    ? wording.render(phraseKey, values)
-                    : wording.render("withdrawalEffects." + code, values);
+            return wording.render(wording.has(WITHDRAWAL_EFFECT_PHRASE, code) ? WITHDRAWAL_EFFECT_PHRASE : WITHDRAWAL_EFFECT_LABEL, values, code);
         }
 
         private NoticeSection purposeSection(ConsentNoticePurpose purpose) {
             Map<String, String> purposeValues = new HashMap<>(values);
-            String categoryKey = "categorySentence." + purpose.getCategoryCode();
-            if (wording.text(categoryKey).contains("{{conditions}}")) purposeValues.put("conditions", conditions(purpose));
+            if (wording.text(CATEGORY_SENTENCE, purpose.getCategoryCode()).contains("{{conditions}}")) purposeValues.put("conditions", conditions(purpose));
             purposeValues.put("forms", wording.joinList(tree.linksOf(purpose).stream().map(this::formOf).toList()));
             purposeValues.put("dataItems", wording.joinList(dataItems(purpose)));
 
             List<String> paragraphs = new ArrayList<>();
-            paragraphs.add(wording.render(categoryKey, purposeValues));
+            paragraphs.add(wording.render(CATEGORY_SENTENCE, purposeValues, purpose.getCategoryCode()));
             String detail = elementText(purpose.getDetail(), purpose.getTranslations(), "purpose", purpose.getName(), "detail");
             if (detail != null && !detail.isBlank()) paragraphs.add(detail);
-            paragraphs.add(wording.render("notice.information", purposeValues));
+            paragraphs.add(wording.render(INFORMATION, purposeValues));
             for (String method : purpose.getCollectionMethodCodes())
-                paragraphs.add(wording.render("collectionMethodSentence." + method, purposeValues));
+                paragraphs.add(wording.render(COLLECTION_METHOD_SENTENCE, purposeValues, method));
             return section(purposeName(purpose), paragraphs, List.of());
         }
 
         private String conditions(ConsentNoticePurpose purpose) {
-            List<String> conditions = purpose.getConditionCodes().stream().map(condition -> wording.text("conditions." + condition)).toList();
-            if (conditions.isEmpty()) return wording.render("notice.conditionsFallback", values);
+            List<String> conditions = purpose.getConditionCodes().stream().map(condition -> wording.text(CONDITION, condition)).toList();
+            if (conditions.isEmpty()) return wording.render(CONDITIONS_FALLBACK, values);
             // A category whose conditions all apply (managing hypertension and diabetes) says so with "and"; others offer them with "or"
             return "and".equals(wording.categoryAttribute(purpose.getCategoryCode(), "conditionsJoin"))
                     ? wording.joinAnd(conditions) : wording.joinOr(conditions);
@@ -184,7 +180,7 @@ public class NoticeDocumentComposer {
 
         private List<String> dataItems(ConsentNoticePurpose purpose) {
             List<String> items = new ArrayList<>();
-            purpose.getDataItemCodes().forEach(code -> items.add(wording.text("dataItems." + code)));
+            purpose.getDataItemCodes().forEach(code -> items.add(wording.text(DATA_ITEM, code)));
             purpose.getOrgDataItemUuids().forEach(uuid -> {
                 ConsentPersonalDataItem item = tree.orgDataItemsByUuid().get(uuid);
                 if (item == null) throw new BadRequestError("Purpose \"%s\" uses \"%s\", which is not one of this organisation's data items", purpose.getName(), uuid);
@@ -199,7 +195,7 @@ public class NoticeDocumentComposer {
             Set<String> served = new HashSet<>(recipient.getPurposeUuids());
             recipientValues.put("recipientPurposes", wording.joinList(tree.purposes().stream()
                     .filter(purpose -> served.contains(purpose.getUuid())).map(this::purposeName).toList()));
-            return wording.render("recipientSentence." + recipient.getTypeCode(), recipientValues);
+            return wording.render(RECIPIENT_SENTENCE, recipientValues, recipient.getTypeCode());
         }
 
         private String purposeName(ConsentNoticePurpose purpose) {

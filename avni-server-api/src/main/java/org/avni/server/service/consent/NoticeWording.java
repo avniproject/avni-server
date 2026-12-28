@@ -2,9 +2,9 @@ package org.avni.server.service.consent;
 
 import org.avni.server.domain.Locale;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 /**
  * One language of an Avni wording set, as the notice is written from it: its texts by key, the set's structure, and
@@ -25,20 +25,22 @@ public class NoticeWording {
         return new NoticeWording(setName, structure, content, locale);
     }
 
-    public String text(String key) {
-        return renderer.text(content, key);
+    public String text(NoticeText text, String... codeParts) {
+        return renderer.text(content, text.key(codeParts));
     }
 
-    public Optional<String> optionalText(String key) {
-        Object value = content.get(key);
-        return value instanceof String text && !text.isBlank() ? Optional.of(text) : Optional.empty();
+    public boolean has(NoticeText text, String... codeParts) {
+        return NoticeTemplateRenderer.isPresent(text.key(codeParts), content.get(text.key(codeParts)));
     }
 
     /**
-     * The text under {@code key} with its blanks filled.
+     * The text with its blanks filled. Only the blanks {@link NoticeText} allows in it are, so a set that passed the
+     * release check and one that didn't are told apart the same way here.
      */
-    public String render(String key, Map<String, String> values) {
-        return renderer.render(key, text(key), values);
+    public String render(NoticeText text, Map<String, String> values, String... codeParts) {
+        Map<String, String> fillable = new HashMap<>(values);
+        fillable.keySet().retainAll(text.blanks());
+        return renderer.render(text.key(codeParts), text(text, codeParts), fillable);
     }
 
     public String joinOr(List<String> parts) {

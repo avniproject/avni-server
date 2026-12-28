@@ -81,7 +81,7 @@ public class ConsentNoticeElementParts implements ConsentNoticeVersionParts {
 
         for (ConsentNoticeRecipient recipient : tree.recipients()) {
             String label = String.format("Recipient \"%s\"", catalogue.label(RECIPIENT_TYPES, recipient.getTypeCode()));
-            String sentence = catalogue.englishText("recipientSentence." + recipient.getTypeCode()).orElse("");
+            String sentence = catalogue.englishText(NoticeText.RECIPIENT_SENTENCE.key(recipient.getTypeCode())).orElse("");
             if (sentence.contains("{{recipientNames}}") && blank(recipient.getNames())) problems.add(label + " needs a name");
             if (sentence.contains("{{recipientPurposes}}") && recipient.getPurposeUuids().isEmpty()) problems.add(label + " needs at least one purpose");
         }

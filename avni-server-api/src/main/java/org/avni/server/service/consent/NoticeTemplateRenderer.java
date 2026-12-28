@@ -87,9 +87,15 @@ public class NoticeTemplateRenderer {
      */
     String text(Map<String, Object> content, String key) {
         Object value = content == null ? null : content.get(key);
-        if (!(value instanceof String text) || (text.isBlank() && !SEPARATOR.equals(key)) || text.isEmpty())
-            throw new BadRequestError("Avni's wording set %s has no %s text for %s", setName, locale, key);
-        return text;
+        if (!isPresent(key, value)) throw new BadRequestError("Avni's wording set %s has no %s text for %s", setName, locale, key);
+        return (String) value;
+    }
+
+    /**
+     * Whether the value is a text for the key: a separator may be only spaces, anything else may not.
+     */
+    static boolean isPresent(String key, Object value) {
+        return value instanceof String text && (SEPARATOR.equals(key) ? !text.isEmpty() : !text.isBlank());
     }
 
     public String setName() {

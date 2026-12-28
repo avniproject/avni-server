@@ -406,6 +406,51 @@ public class NoticeDocumentComposerTest {
         assertEquals("Avni's wording set notice.v1 has no en text for retentionSentence.LAST_VISIT.WEEKS", error.getMessage());
     }
 
+    /**
+     * What NoticeText says can be filled in a text is what the notice fills there, so the release check, which reads the
+     * same list, can't pass a set that a publish then refuses.
+     */
+    @Test
+    public void everyBlankNoticeTextAllowsInATextIsFilledThere() {
+        ConsentNoticeCodeCatalogue catalogue = ConsentNoticeCodeCatalogue.of("notice.v1", noticeV1.getStructure(), english);
+        Set<String> read = new HashSet<>();
+        for (NoticeText text : NoticeText.values()) {
+            for (String key : text.keys(catalogue)) {
+                assertTrue(key, english.containsKey(key));
+                assertTrue("two texts share the key " + key, read.add(key));
+                // The law sentence must stay as it is inside each retention sentence
+                if (text != NoticeText.LAW)
+                    english.put(key, english.get(key) + text.blanks().stream().map(blank -> " {{" + blank + "}}").collect(java.util.stream.Collectors.joining()));
+            }
+        }
+
+        for (String category : catalogue.codesOf(ConsentNoticeCodeCatalogue.CATEGORIES)) {
+            for (String recipientType : catalogue.codesOf(ConsentNoticeCodeCatalogue.RECIPIENT_TYPES)) {
+                ConsentNoticeTree tree = tree();
+                tree.version().setWithdrawalChannels(List.copyOf(catalogue.codesOf(ConsentNoticeCodeCatalogue.WITHDRAWAL_CHANNELS)));
+                tree.purposes().get(0).setCategoryCode(category);
+                tree.purposes().get(0).setCollectionMethodCodes(List.copyOf(catalogue.codesOf(ConsentNoticeCodeCatalogue.COLLECTION_METHODS)));
+                tree.purposes().get(1).setCategoryCode(category);
+                tree.recipients().get(0).setTypeCode(recipientType);
+
+                String text = compose(tree).toJson().toString();
+
+                assertFalse(text, text.contains("{{"));
+            }
+        }
+    }
+
+    @Test
+    public void aBlankATextDoesNotAllowIsRefusedEvenWhenItsValueIsAtHand() {
+        english.put("notice.information", "Information: {{dataItems}}, about {{conditions}}.");
+        ConsentNoticeTree tree = tree();
+        tree.purposes().get(1).setCategoryCode("SCREENING");
+
+        BadRequestError error = assertThrows(BadRequestError.class, () -> compose(tree));
+
+        assertEquals("Avni's wording set notice.v1 (en) uses {{conditions}} in notice.information, which can't be filled there", error.getMessage());
+    }
+
     @Test
     public void everyDocumentIsPlainText() {
         NoticeDocument document = compose(tree());
