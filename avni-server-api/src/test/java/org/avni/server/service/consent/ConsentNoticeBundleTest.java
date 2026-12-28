@@ -291,10 +291,30 @@ public class ConsentNoticeBundleTest extends AbstractControllerIntegrationTest {
 
         BadRequestError refused = assertThrows(BadRequestError.class, () -> bundleService().saveElementsFromBundle(elements(bundle)));
 
-        assertEquals("consentNoticeElements.json can't be merged into the Person notice draft: Purpose \"Rations\": tagCodes is no longer read: " +
-                "send conditionCodes, collectionMethodCodes and internalTagCodes instead", refused.getMessage());
+        assertEquals("consentNoticeElements.json can't be merged into the Person notice draft: Purpose \"Rations\": " +
+                "this comes from an older version of Avni, so its tags can't be read. For a bundle, export it again from an updated server; on the Consent Notices page, reload the page", refused.getMessage());
         setUser(userRepository.getDefaultSuperAdmin());
         assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from consent_notice_purpose where organisation_id = ?", Integer.class, c.getOrganisationId()));
+    }
+
+    /**
+     * Old exports write tagCodes as [] for a purpose without tags: there is nothing to lose, so it merges.
+     */
+    @Test
+    public void aBundleWithEmptyOldTagCodesMerges() throws Exception {
+        Map<String, String> bundle = exportADraftWithPurpose();
+        TestDataSetupService.TestOrganisationData c = destination();
+        for (String empty : List.of("[]", "null")) {
+            Map<String, String> old = new HashMap<>(bundle);
+            old.put("consentNoticeElements.json", bundle.get("consentNoticeElements.json").replaceAll("\"internalTagCodes\"\\s*:\\s*\\[[^\\]]*]", "\"tagCodes\" : " + empty));
+            assertTrue(old.get("consentNoticeElements.json").contains("\"tagCodes\" : " + empty));
+
+            upload(old);
+
+            setUser(userRepository.getDefaultSuperAdmin());
+            assertEquals("[]", jdbcTemplate.queryForObject("select internal_tag_codes::text from consent_notice_purpose where uuid = 'a-p1' and organisation_id = ?", String.class, c.getOrganisationId()));
+            asAdmin(c);
+        }
     }
 
     @Test

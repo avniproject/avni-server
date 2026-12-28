@@ -27,9 +27,11 @@ public class ConsentNoticeTreeChecks {
     public static final int MAX_DETAIL = 160;
     public static final int MAX_NAME = 255;
     /**
-     * Why a save or bundle that still sends the one list of tags is refused: 19.0 replaced it with three.
+     * Why a save or bundle that still sends codes in the one list of tags is refused: 19.0 replaced it with three. An
+     * empty one is accepted, as older exports write it for a purpose without tags.
      */
-    static final String TAG_CODES_REPLACED = "tagCodes is no longer read: send conditionCodes, collectionMethodCodes and internalTagCodes instead";
+    static final String TAG_CODES_REPLACED = "This comes from an older version of Avni, so its tags can't be read. " +
+            "For a bundle, export it again from an updated server; on the Consent Notices page, reload the page";
 
     private final ConsentPersonalDataItemRepository dataItemRepository;
     private final OperationalTypeCheck operationalTypeCheck;
@@ -107,7 +109,7 @@ public class ConsentNoticeTreeChecks {
         if (purpose.detail() != null && purpose.detail().length() > MAX_DETAIL)
             result.problem(PURPOSE, uuid, label, "detail", String.format("The detail is longer than %d characters", MAX_DETAIL));
         code(result, catalogue, PURPOSE, uuid, label, "categoryCode", CATEGORIES, purpose.categoryCode(), "Category");
-        if (purpose.tagCodes() != null) result.problem(PURPOSE, uuid, label, "tagCodes", TAG_CODES_REPLACED);
+        if (purpose.tagCodes() != null && !List.of().equals(purpose.tagCodes())) result.problem(PURPOSE, uuid, label, "tagCodes", TAG_CODES_REPLACED);
         purpose.conditionCodes().forEach(condition -> code(result, catalogue, PURPOSE, uuid, label, "conditionCodes", CONDITIONS, condition, "Condition or topic"));
         purpose.collectionMethodCodes().forEach(method -> code(result, catalogue, PURPOSE, uuid, label, "collectionMethodCodes", COLLECTION_METHODS, method, "Collection or communication method"));
         purpose.internalTagCodes().forEach(tag -> code(result, catalogue, PURPOSE, uuid, label, "internalTagCodes", INTERNAL_TAGS, tag, "Internal tag"));

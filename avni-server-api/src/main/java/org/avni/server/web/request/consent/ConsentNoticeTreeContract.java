@@ -34,7 +34,7 @@ public record ConsentNoticeTreeContract(Integer version,
      * translations null or absent keeps what is stored: 19.0 has no screen to edit them.
      *
      * @param tagCodes the one list the three code lists replaced. It is read only so a page or bundle that still sends
-     *                 it is refused (ConsentNoticeTreeChecks) and its codes aren't lost; it is never written.
+     *                 codes in it is refused (ConsentNoticeTreeChecks) and its codes aren't lost; it is never written.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record PurposeContract(String uuid, String name, String categoryCode, String detail,

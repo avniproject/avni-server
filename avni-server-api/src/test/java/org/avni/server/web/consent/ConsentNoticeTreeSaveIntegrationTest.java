@@ -201,7 +201,7 @@ public class ConsentNoticeTreeSaveIntegrationTest extends AbstractControllerInte
         perform("PUT", ROUTE + "/" + draft, body(1, old)).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.problems", hasSize(1)))
                 .andExpect(jsonPath("$.problems[0].field").value("tagCodes"))
-                .andExpect(jsonPath("$.problems[0].message").value("tagCodes is no longer read: send conditionCodes, collectionMethodCodes and internalTagCodes instead"));
+                .andExpect(jsonPath("$.problems[0].message").value("This comes from an older version of Avni, so its tags can't be read. For a bundle, export it again from an updated server; on the Consent Notices page, reload the page"));
 
         assertEquals("[\"ORAL_CANCER\"]", jdbcTemplate.queryForObject("select condition_codes::text from consent_notice_purpose where uuid = 'p1'", String.class));
     }
