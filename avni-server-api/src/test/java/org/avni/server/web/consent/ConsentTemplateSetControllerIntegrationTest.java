@@ -165,6 +165,38 @@ public class ConsentTemplateSetControllerIntegrationTest extends AbstractControl
         assertEquals("नाम", ((Map<?, ?>) dataItems.get(0)).get("label"));
     }
 
+    /**
+     * What the Consent Notices page shows beside each choice and in "The notice will say", in the raw: its blanks are
+     * the page's to fill.
+     */
+    @Test
+    public void optionsCarryGroupNamesSentencesAndTheTextsThePageWritesWith() throws Exception {
+        JsonObject noticeV1 = TestConsentNoticeService.noticeV1();
+        String uuid = controller.importSet(noticeV1, null).getString("uuid");
+        controller.release(uuid, version(uuid));
+        testWebContextService.setUser(organisationData.getUser());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/web/consentTemplateSet/latest/options"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lists.tags").doesNotExist())
+                .andExpect(jsonPath("$.lists.conditions[?(@.code == 'DIABETES')].label").value("Diabetes"))
+                .andExpect(jsonPath("$.lists.conditions[?(@.code == 'DIABETES')].groupLabel").isEmpty())
+                .andExpect(jsonPath("$.lists.collectionMethods[?(@.code == 'HOME_VISITS')].label").value("Home visits"))
+                .andExpect(jsonPath("$.lists.collectionMethods[?(@.code == 'HOME_VISITS')].group").value("CONTACT_METHOD"))
+                .andExpect(jsonPath("$.lists.collectionMethods[?(@.code == 'HOME_VISITS')].groupLabel").value("Contact method"))
+                .andExpect(jsonPath("$.lists.collectionMethods[?(@.code == 'HOME_VISITS')].sentence").value("We may visit your home about this."))
+                .andExpect(jsonPath("$.lists.internalTags[?(@.code == 'SURVEY')].groupLabel").value("Activity"))
+                .andExpect(jsonPath("$.lists.internalTags[?(@.code == 'SURVEY')].sentence").isEmpty())
+                .andExpect(jsonPath("$.lists.dataItems[?(@.code == 'FULL_NAME')].groupLabel").value("Identity"))
+                .andExpect(jsonPath("$.lists.categories[?(@.code == 'SCREENING')].sentence").value("We check you for early signs of: {{conditions}}."))
+                .andExpect(jsonPath("$.lists.withdrawalChannels[?(@.code == 'FIELD_WORKER')].phrase").value("tell your {{staff}}"))
+                .andExpect(jsonPath("$.wording.conditionsFallback").value("health problems"))
+                .andExpect(jsonPath("$.wording.joinOr").value("{{first}} or {{last}}"))
+                .andExpect(jsonPath("$.wording.joinAnd").value("{{first}} and {{last}}"))
+                .andExpect(jsonPath("$.wording.separator").value(", "))
+                .andExpect(jsonPath("$.wording.withdrawal").value(containsString("{{channels}}. If you withdraw, we will {{effect}}.")));
+    }
+
     @Test
     public void latestOptionsBeforeAnySetIsReleasedSayWordingIsNotSetUp() {
         controller.importSet(exported("notice.v1", "ಹೆಸರು"), null);

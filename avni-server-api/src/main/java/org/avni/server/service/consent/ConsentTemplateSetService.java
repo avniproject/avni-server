@@ -29,6 +29,13 @@ public class ConsentTemplateSetService {
     public static final String REPLACED_BY = "replacedBy";
     private static final int MAX_GAPS_NAMED = 20;
     /**
+     * Lists whose codes add a whole sentence, or a phrase inside one, with the prefix of its key.
+     */
+    private static final Map<String, String> SENTENCES = Map.of(
+            ConsentNoticeCodeCatalogue.CATEGORIES, NoticeText.CATEGORY_SENTENCE.key(),
+            ConsentNoticeCodeCatalogue.COLLECTION_METHODS, NoticeText.COLLECTION_METHOD_SENTENCE.key());
+    private static final Map<String, String> PHRASES = Map.of(ConsentNoticeCodeCatalogue.WITHDRAWAL_CHANNELS, NoticeText.WITHDRAWAL_CHANNEL_PHRASE.key());
+    /**
      * The one list that conditions, collectionMethods and internalTags replaced, and its wording keys: refused rather
      * than ignored, so a file from before the change can't lose its codes in silence.
      */
@@ -181,6 +188,11 @@ public class ConsentTemplateSetService {
         return draft;
     }
 
+    /**
+     * A set's codes for the Consent Notices page, by list, with their texts in the language: labels, the headings they
+     * are grouped under, and the sentence or phrase each adds to the notice. {@code wording} has the other texts the
+     * page needs to show what the notice will say. All are as stored, their blanks not filled.
+     */
     @Transactional(readOnly = true)
     public JsonObject options(String uuidOrLatest, Locale locale) {
         ConsentTemplateSet templateSet = "latest".equals(uuidOrLatest) ? getLatestReleased() : get(uuidOrLatest);
@@ -204,6 +216,9 @@ public class ConsentTemplateSetService {
                 if (!"domainSamples".equals(list)) option.putAll(attributes);
                 option.put("code", code);
                 option.put("label", content.get(list + "." + code));
+                putIfThere(option, "groupLabel", content, NoticeWordingCheck.GROUP_LABELS.get(list), attributes.get("group"));
+                putIfThere(option, "sentence", content, SENTENCES.get(list), code);
+                putIfThere(option, "phrase", content, PHRASES.get(list), code);
                 option.put(DEPRECATED_IN, attributes.get(DEPRECATED_IN));
                 option.put(REPLACED_BY, attributes.get(REPLACED_BY));
                 option.put("retired", attributes.get(DEPRECATED_IN) != null);
@@ -214,7 +229,21 @@ public class ConsentTemplateSetService {
         return new JsonObject()
                 .with("templateSet", new JsonObject().with("uuid", templateSet.getUuid()).with("name", templateSet.getName()).with("status", templateSet.getStatus().name()))
                 .with("locale", locale.name())
-                .with("lists", lists);
+                .with("lists", lists)
+                .with("wording", new JsonObject()
+                        .with("conditionsFallback", content.get(NoticeText.CONDITIONS_FALLBACK.key()))
+                        .with("joinOr", content.get(NoticeText.JOIN_OR.key()))
+                        .with("joinAnd", content.get(NoticeText.JOIN_AND.key()))
+                        .with("separator", content.get(NoticeText.SEPARATOR.key()))
+                        .with("withdrawal", content.get(NoticeText.WITHDRAWAL.key())));
+    }
+
+    /**
+     * The text under {@code <prefix>.<code>}, unfilled, when the list has such texts and the set has this one.
+     */
+    private static void putIfThere(JsonObject option, String field, JsonObject content, String prefix, Object code) {
+        Object text = prefix == null || code == null ? null : content.get(prefix + "." + code);
+        if (text != null) option.put(field, text);
     }
 
     /**
