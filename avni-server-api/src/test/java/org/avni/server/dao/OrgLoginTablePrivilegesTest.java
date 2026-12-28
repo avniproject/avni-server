@@ -209,4 +209,85 @@ public class OrgLoginTablePrivilegesTest extends AbstractControllerIntegrationTe
             return null;
         });
     }
+
+    private static final String OWN_SEQUENCES_MIGRATION = "db/migration/V1_410_3__grant_org_logins_only_a_new_tables_own_sequences.sql";
+
+    /**
+     * grant_all_on_table runs once per organisation login for every new table, so it grants only that table's own
+     * sequences. Granting every sequence in public each time took over eight seconds per login on staging, which
+     * stalled a deploy for hours. A login gets every existing sequence once, from create_db_user.
+     */
+    @Test
+    public void grantAllOnTableGrantsOnlyTheTablesOwnSequences() throws Exception {
+        String migration = new String(new ClassPathResource(OWN_SEQUENCES_MIGRATION).getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        inRolledBackTransaction(statement -> {
+            statement.execute("select create_db_user('" + NEW_ROLE + "', 'password')");
+            statement.execute("create sequence public.probe_unrelated_seq");
+            statement.execute("create sequence public.probe_default_seq");
+            statement.execute("create table public.probe_serial (id serial primary key, number int default nextval('public.probe_default_seq'))");
+            statement.execute("create table public.probe_identity (id int generated always as identity primary key)");
+            statement.execute("create table public.probe_no_sequence (uuid text primary key)");
+
+            for (String helper : new String[]{"as R__Functions defines it", "as V1_410_3 defines it"}) {
+                if (helper.endsWith("V1_410_3 defines it")) statement.execute(migration);
+                statement.execute("revoke all on sequence public.probe_serial_id_seq, public.probe_default_seq," +
+                        " public.probe_identity_id_seq, public.probe_unrelated_seq from " + NEW_ROLE);
+                statement.execute("select grant_all_on_table('" + NEW_ROLE + "', 'probe_serial')");
+                statement.execute("select grant_all_on_table('" + NEW_ROLE + "', 'probe_identity')");
+                statement.execute("select grant_all_on_table('" + NEW_ROLE + "', 'probe_no_sequence')");
+
+                for (String sequence : new String[]{"public.probe_serial_id_seq", "public.probe_default_seq", "public.probe_identity_id_seq"}) {
+                    assertTrue(helper + ": " + NEW_ROLE + " must get USAGE on " + sequence, sequencePrivilege(statement, NEW_ROLE, sequence, "USAGE"));
+                    assertTrue(helper + ": " + NEW_ROLE + " must get SELECT on " + sequence, sequencePrivilege(statement, NEW_ROLE, sequence, "SELECT"));
+                    assertFalse(helper + ": " + NEW_ROLE + " must not get UPDATE on " + sequence, sequencePrivilege(statement, NEW_ROLE, sequence, "UPDATE"));
+                }
+                assertFalse(helper + ": a table's grant must not reach a sequence the table does not use",
+                        sequencePrivilege(statement, NEW_ROLE, "public.probe_unrelated_seq", "USAGE"));
+                assertTrue(helper + ": " + NEW_ROLE + " must write probe_serial", privilege(statement, NEW_ROLE, "public.probe_serial", "INSERT"));
+                assertFalse(helper + ": " + NEW_ROLE + " must not hold TRIGGER on probe_serial", privilege(statement, NEW_ROLE, "public.probe_serial", "TRIGGER"));
+                assertSequencesNarrowed(statement, NEW_ROLE);
+                assertOrgLoginNarrowed(statement, NEW_ROLE);
+            }
+        });
+    }
+
+    /**
+     * revoke_write_on_account_tables skips a login that is already read-only. Any one privilege beyond SELECT,
+     * or a missing SELECT, must still send it down the full path.
+     */
+    @Test
+    public void accountTablesAreNarrowedWheneverALoginHoldsMoreOrLessThanRead() throws Exception {
+        String migration = new String(new ClassPathResource(OWN_SEQUENCES_MIGRATION).getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        inRolledBackTransaction(statement -> {
+            statement.execute("select create_db_user('" + NEW_ROLE + "', 'password')");
+            for (String helper : new String[]{"R__Functions", "V1_410_3"}) {
+                if (helper.equals("V1_410_3")) statement.execute(migration);
+                assertTrue(helper + ": a read-only login is left alone", narrowAccountTables(statement).contains("already read-only"));
+                for (String table : new String[]{"public.account", "public.account_admin"}) {
+                    for (String change : new String[]{"grant insert on %s to ", "grant update on %s to ", "grant delete on %s to ",
+                            "grant truncate on %s to ", "grant references on %s to ", "grant trigger on %s to ",
+                            "grant update (id) on %s to ", "grant insert (id) on %s to ", "revoke select on %s from "}) {
+                        String sql = String.format(change, table) + NEW_ROLE;
+                        statement.execute(sql);
+                        assertFalse(helper + " must act after: " + sql, narrowAccountTables(statement).contains("already read-only"));
+                        assertTrue(helper + " must leave it read-only after: " + sql, narrowAccountTables(statement).contains("already read-only"));
+                        assertTrue(privilege(statement, NEW_ROLE, table, "SELECT"));
+                        for (String write : new String[]{"INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"})
+                            assertFalse(helper + ": " + write + " left after: " + sql, privilege(statement, NEW_ROLE, table, write));
+                        assertEquals(helper + ": column write left after: " + sql, 0, count(statement,
+                                "select count(*) where has_any_column_privilege('" + NEW_ROLE + "', '" + table + "', 'INSERT, UPDATE, REFERENCES')"));
+                    }
+                    statement.execute("grant select on " + table + " to " + NEW_ROLE + " with grant option");
+                    assertFalse(helper + ": a grant option must be removed", narrowAccountTables(statement).contains("already read-only"));
+                }
+            }
+        });
+    }
+
+    private String narrowAccountTables(Statement statement) throws SQLException {
+        try (ResultSet rs = statement.executeQuery("select revoke_write_on_account_tables('" + NEW_ROLE + "')")) {
+            rs.next();
+            return rs.getString(1);
+        }
+    }
 }
