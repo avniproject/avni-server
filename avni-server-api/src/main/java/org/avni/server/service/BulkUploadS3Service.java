@@ -1,5 +1,6 @@
 package org.avni.server.service;
 
+import jakarta.persistence.EntityNotFoundException;
 import org.avni.server.framework.security.UserContextHolder;
 import org.avni.server.util.S3File;
 import org.avni.server.util.S3FileType;
@@ -52,8 +53,18 @@ public class BulkUploadS3Service {
         return s3Service.getFileStream(s3File);
     }
 
-    public InputStream downloadInputFile(String filePath) {
-        S3File s3File = S3File.organisationFile(UserContextHolder.getOrganisation(), filePath, S3FileType.Global);
-        return s3Service.getFileStream(s3File);
+    public InputStream downloadInputFile(String s3Key) {
+        return s3Service.getObjectContent(s3Key);
+    }
+
+    /**
+     * For upload pages opened before the web app started sending the job's uuid. Remove in the release after 18.5.
+     */
+    public InputStream downloadInputFileByPath(String filePath) {
+        String inputFolder = S3File.organisationFile(UserContextHolder.getOrganisation(), "", S3FileType.BulkUploadsInput).getPath();
+        if (!filePath.startsWith(inputFolder) || filePath.contains("/../")) {
+            throw new EntityNotFoundException("Uploaded file not found");
+        }
+        return s3Service.getObjectContent(filePath);
     }
 }

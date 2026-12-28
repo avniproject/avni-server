@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Component
 public class AvniJobRepository {
@@ -70,6 +71,24 @@ public class AvniJobRepository {
         Long count = jdbcTemplate.queryForObject(countQuery, countParams, Long.class);
 
         return new PageImpl<>(jobStatuses, pageable, count);
+    }
+
+    public Optional<String> findInputFileKey(String jobUuid, String organisationUuid, Long userId) {
+        String query = """
+                select input_file.parameter_value
+                from batch_job_execution_params job
+                         join batch_job_execution_params input_file on input_file.job_execution_id = job.job_execution_id
+                where job.parameter_name = 'uuid' and job.parameter_value = :jobUuid
+                  and input_file.parameter_name = 's3Key'
+                  and exists (select 1
+                              from batch_job_execution_params owner
+                              where owner.job_execution_id = job.job_execution_id
+                                and (owner.parameter_name = 'organisationUUID' and owner.parameter_value = :organisationUuid
+                                  or owner.parameter_name = 'userId' and owner.parameter_value = :userId))
+                limit 1
+                """;
+        Map<String, Object> params = Map.of("jobUuid", jobUuid, "organisationUuid", organisationUuid, "userId", userId.toString());
+        return jdbcTemplate.queryForList(query, params, String.class).stream().findFirst();
     }
 
     public BatchJobStatus getJobStatus(String jobName, String parameterName, String parameterValue) {

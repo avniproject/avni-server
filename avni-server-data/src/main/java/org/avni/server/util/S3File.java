@@ -18,7 +18,6 @@ public class S3File {
     static {
         filePathFormat.put(S3FileType.Main, "%s/%s");
         filePathFormat.put(S3FileType.Extensions, "%s/" + OrganisationConfig.Extension.EXTENSION_DIR + "/%s");
-        filePathFormat.put(S3FileType.Global, "%s");
         filePathFormat.put(S3FileType.BulkUploadsError, BULK_UPLOADS + "/error/%s/%s");
         filePathFormat.put(S3FileType.BulkUploadsInput, BULK_UPLOADS + "/input/%s/%s");
         filePathFormat.put(S3FileType.Export, "exports/%s/%s");
@@ -51,9 +50,6 @@ public class S3File {
     }
 
     public String getPath() {
-        if (fileType.equals(S3FileType.Global))
-            return String.format(filePathFormat.get(fileType), this.path);
-        else
-            return String.format(filePathFormat.get(fileType), this.organisationMediaDirectory, this.path);
+        return String.format(filePathFormat.get(fileType), this.organisationMediaDirectory, this.path);
     }
 }

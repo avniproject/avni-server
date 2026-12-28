@@ -1,6 +1,7 @@
 package org.avni.server.importer.batch;
 
 import org.springframework.transaction.annotation.Transactional;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.constraints.NotNull;
 import org.avni.server.dao.AvniJobRepository;
 import org.avni.server.dao.JobStatus;
@@ -94,6 +95,20 @@ public class JobService {
         logger.info(format("Bulk upload initiated! Job{type='%s',uuid='%s',fileName='%s'}", type, uuid, fileName));
 
         return type.equals("metadataZip") ? bgJobLauncher.run(importZipJob, jobParameters) : bgJobLauncher.run(importJob, jobParameters);
+    }
+
+    /**
+     * The upload must be the user's own, or made in the organisation the user is working in.
+     */
+    @Transactional(readOnly = true)
+    public String getInputFileKey(String jobUuid) {
+        return avniJobRepository.findInputFileKey(jobUuid, UserContextHolder.getOrganisation().getUuid(), UserContextHolder.getUser().getId())
+                .orElseThrow(() -> new EntityNotFoundException("Uploaded file not found for job: " + jobUuid));
+    }
+
+    @Transactional(readOnly = true)
+    public void assertUploadExists(String jobUuid) {
+        getInputFileKey(jobUuid);
     }
 
     @Transactional(readOnly = true)

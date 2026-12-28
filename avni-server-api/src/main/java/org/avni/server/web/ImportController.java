@@ -183,6 +183,7 @@ public class ImportController {
     @Transactional(readOnly = true)
     public ResponseEntity<InputStreamResource> getDocument(@RequestParam String jobUuid) {
         accessControlService.checkPrivilege(PrivilegeType.UploadMetadataAndData);
+        jobService.assertUploadExists(jobUuid);
         InputStream file = bulkUploadS3Service.downloadErrorFile(jobUuid);
         return ResponseEntity.ok()
                 .contentType(new MediaType(TEXT_PLAIN, StandardCharsets.UTF_8))
@@ -195,9 +196,15 @@ public class ImportController {
             produces = TEXT_PLAIN_VALUE,
             consumes = APPLICATION_OCTET_STREAM_VALUE)
     @Transactional(readOnly = true)
-    public ResponseEntity<InputStreamResource> getInputDocument(@RequestParam String filePath) {
+    public ResponseEntity<InputStreamResource> getInputDocument(@RequestParam(required = false) String jobUuid,
+                                                                @RequestParam(required = false) String filePath) {
         accessControlService.checkPrivilege(PrivilegeType.UploadMetadataAndData);
-        InputStream file = bulkUploadS3Service.downloadInputFile(filePath);
+        if (jobUuid == null && filePath == null) {
+            throw new BadRequestError("jobUuid is required");
+        }
+        InputStream file = jobUuid != null
+                ? bulkUploadS3Service.downloadInputFile(jobService.getInputFileKey(jobUuid))
+                : bulkUploadS3Service.downloadInputFileByPath(filePath);
         return ResponseEntity.ok()
                 .contentType(new MediaType(TEXT_PLAIN, StandardCharsets.UTF_8))
                 .cacheControl(CacheControl.noCache())
