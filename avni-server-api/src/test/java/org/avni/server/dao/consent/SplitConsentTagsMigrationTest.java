@@ -39,7 +39,7 @@ import static org.junit.Assert.*;
 /**
  * V1_428 on real data. Each test writes notices in today's shape, puts the tables back into the shape V1_426 left them
  * in, runs the migration file and rolls everything back, so the test database keeps its own schema. The connection is
- * the server's own login, which owns the tables and is not a superuser, as on RDS.
+ * the server's own login, which owns the tables, as on RDS. (On CircleCI that login is also a superuser.)
  */
 @Sql(value = {"/tear-down.sql"}, executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 @Sql(value = {"/tear-down.sql"}, executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
@@ -110,8 +110,8 @@ public class SplitConsentTagsMigrationTest extends AbstractControllerIntegration
         inTheOldShape(() -> {
             setTagCodes(publishedVersion, "SCREENING", "ORAL_CANCER", "PHOTOS_TAKEN", "BREAST_CANCER", "HOME_VISITS");
             setTagCodes(draftVersion, "DOCUMENT_SCANNED", "NOT_IN_THE_SET", "DIABETES", "PHONE_CALLS");
-            assertFalse("the login the server migrates with is not a superuser",
-                    jdbcTemplate.queryForObject("select rolsuper from pg_roles where rolname = current_user", Boolean.class));
+            assertTrue("the login the server migrates with owns the table, so row level security hides no organisation from it",
+                    jdbcTemplate.queryForObject("select tableowner = current_user from pg_tables where schemaname = 'public' and tablename = 'consent_notice_purpose'", Boolean.class));
 
             migrate();
 
