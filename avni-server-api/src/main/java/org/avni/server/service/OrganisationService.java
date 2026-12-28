@@ -197,7 +197,6 @@ public class OrganisationService {
     private final JdbcTemplate jdbcTemplate;
     private final DashboardMapper dashboardMapper;
     private final GroupDashboardService groupDashboardService;
-    private final CustomQueryService customQueryService;
     private final StorageManagementConfigRepository storageManagementConfigRepository;
     private final LocationService locationService;
     private final CatchmentService catchmentService;
@@ -310,7 +309,7 @@ public class OrganisationService {
                                JdbcTemplate jdbcTemplate,
                                ReportCardMapper reportCardMapper,
                                DashboardMapper dashboardMapper,
-                               GroupDashboardService groupDashboardService, CustomQueryService customQueryService, StorageManagementConfigRepository storageManagementConfigRepository, LocationService locationService, CatchmentService catchmentService, CustomCardConfigRepository customCardConfigRepository, DownloadableContentRepository downloadableContentRepository, ModelKeyRepository modelKeyRepository, OrgStorageCredentialRepository orgStorageCredentialRepository,
+                               GroupDashboardService groupDashboardService, StorageManagementConfigRepository storageManagementConfigRepository, LocationService locationService, CatchmentService catchmentService, CustomCardConfigRepository customCardConfigRepository, DownloadableContentRepository downloadableContentRepository, ModelKeyRepository modelKeyRepository, OrgStorageCredentialRepository orgStorageCredentialRepository,
                                CalendarRepository calendarRepository, CalendarDateMarkerRepository calendarDateMarkerRepository, AttendanceTypeRepository attendanceTypeRepository,
                                SessionRepository sessionRepository, AttendanceRecordRepository attendanceRecordRepository,
                                PublishedConsentNoticeRepository publishedConsentNoticeRepository, ConsentNoticeVersionRepository consentNoticeVersionRepository,
@@ -416,7 +415,6 @@ public class OrganisationService {
         this.userRepository = userRepository;
         this.jdbcTemplate = jdbcTemplate;
         this.dashboardService = dashboardService;
-        this.customQueryService = customQueryService;
         this.storageManagementConfigRepository = storageManagementConfigRepository;
         this.locationService = locationService;
         this.catchmentService = catchmentService;
@@ -1311,14 +1309,5 @@ public class OrganisationService {
     public Organisation getCurrentOrganisation() {
         Long organisationId = UserContextHolder.getUserContext().getOrganisationId();
         return organisationRepository.findOne(organisationId);
-    }
-
-    public void addCustomQueries(Long orgId, ZipOutputStream zos) throws IOException {
-        List<CustomQuery> customQueryList = customQueryRepository.findByOrganisationId(orgId);
-        List<CustomQueryContract> customQueryContractList = customQueryList.stream().map(customQueryService::EntityToDto).collect(Collectors.toList());
-        if (customQueryList.isEmpty()) {
-            return;
-        }
-        addFileToZip(zos, "customQueries.json", customQueryContractList);
     }
 }
