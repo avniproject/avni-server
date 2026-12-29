@@ -52,9 +52,7 @@ public class OrganisationDataResetWithConsentsTest extends ConsentIntegrationTes
     }
 
     /**
-     * The child branch deletes through the repositories under the child's login, which the transaction access rule
-     * keeps to the child's own rows: the parent's consents stay. Only the transactional delete runs here; a child's
-     * metadata delete fails on dashboards before and after this card (ConsentNoticeControllerIntegrationTest).
+     * A child's reset deletes only the child's own rows: the parent's consents stay.
      */
     @Test
     public void childOrganisationDataResetLeavesParentsConsentsAlone() {

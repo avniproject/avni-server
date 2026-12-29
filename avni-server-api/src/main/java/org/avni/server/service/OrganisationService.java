@@ -68,8 +68,6 @@ import org.avni.server.web.response.reports.ReportCardBundleContract;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.repository.CrudRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -440,17 +438,6 @@ public class OrganisationService {
         this.groupDashboardService = groupDashboardService;
     }
 
-    private CrudRepository[] getTxCrudRepositories() {
-        CrudRepository[] txCrudRepositories = {
-                exportJobParametersRepository,
-                manualMessageRepository,
-                messageRequestQueueRepository,
-                messageReceiverRepository,
-                ruleFailureLogRepository,
-        };
-        return txCrudRepositories;
-    }
-
     private List<String> getTxCrudTableList() {
         return Arrays.asList(
                 "export_job_parameters",
@@ -460,39 +447,6 @@ public class OrganisationService {
                 "message_receiver",
                 "rule_failure_log"
         );
-    }
-
-    private JpaRepository[] getTxJpaRepositories() {
-        JpaRepository[] transactionalRepositories = {
-                attendanceRecordRepository,
-                sessionRepository,
-                newsRepository,
-                commentRepository,
-                commentThreadRepository,
-                entityApprovalStatusRepository,
-                ruleFailureTelemetryRepository,
-                identifierAssignmentRepository,
-                syncTelemetryRepository,
-                videoTelemetricRepository,
-                groupSubjectRepository,
-                individualRelationshipRepository,
-                checklistItemRepository,
-                checklistRepository,
-                programEncounterRepository,
-                programEnrolmentRepository,
-                encounterRepository,
-                subjectMigrationRepository,
-                userSubjectAssignmentRepository,
-                subjectProgramEligibilityRepository,
-                taskUnAssignmentRepository,
-                taskRepository,
-                userSubjectRepository,
-                consentWithdrawalRepository,
-                consentRepository,
-                individualRepository,
-                resetSyncRepository,
-        };
-        return transactionalRepositories;
     }
 
     private List<String> getTxJpaTableList() {
@@ -527,76 +481,11 @@ public class OrganisationService {
         );
     }
 
-    private CrudRepository[] getMetadataCrudRepositories() {
-        CrudRepository[] metadataCrudRepositories = {
-                messageRuleRepository,
-                customQueryRepository,
-        };
-        return metadataCrudRepositories;
-    }
-
     private List<String> getMetadataCrudTableList() {
         return Arrays.asList(
                 "message_rule",
                 "custom_query"
         );
-    }
-
-    private JpaRepository[] getMetadataJpaRepositories() {
-        JpaRepository[] metadataRepositories = {
-                calendarDateMarkerRepository,
-                calendarRepository,
-                groupPrivilegeRepository,
-                groupRoleRepository,
-                checklistItemDetailRepository,
-                checklistDetailRepository,
-                individualRelationGenderMappingRepository,
-                individualRelationshipTypeRepository,
-                individualRelationRepository,
-                formElementRepository,
-                formElementGroupRepository,
-                formMappingRepository,
-                formRepository,
-                answerConceptMigrationRepository,
-                conceptAnswerRepository,
-                conceptRepository,
-                // A notice's parts (avniproject/avni-server#1140): links reference programmes, encounter types and
-                // subject types, and every part references its version
-                consentNoticePurposeLinkRepository,
-                consentNoticeRecipientRepository,
-                consentNoticePurposeRepository,
-                consentPersonalDataItemRepository,
-                operationalEncounterTypeRepository,
-                encounterTypeRepository,
-                operationalProgramRepository,
-                programRepository,
-                attendanceTypeRepository,
-                operationalSubjectTypeRepository,
-                publishedConsentNoticeRepository,
-                consentNoticeVersionRepository,
-                subjectTypeRepository,
-                videoRepository,
-                dashboardSectionCardMappingRepository,
-                cardRepository,
-                customCardConfigRepository,
-                downloadableContentRepository,
-                modelKeyRepository,
-                orgStorageCredentialRepository,
-                dashboardSectionRepository,
-                groupDashboardRepository,
-                dashboardFilterRepository,
-                dashboardRepository,
-                documentationItemRepository,
-                documentationRepository,
-                menuItemRepository,
-                ruleRepository,
-                ruleDependencyRepository,
-                taskTypeRepository,
-                taskStatusRepository,
-                translationRepository,
-                userSubjectAssignmentRepository,
-        };
-        return metadataRepositories;
     }
 
     private List<String> getMetadataJpaTableList() {
@@ -653,31 +542,8 @@ public class OrganisationService {
         );
     }
 
-    private CrudRepository[] getAdminConfigCrudRepositories() {
-        CrudRepository[] adminConfigCrudRepositories = {
-                externalSystemConfigRepository,
-        };
-        return adminConfigCrudRepositories;
-    }
-
     private List<String> getAdminConfigCrudTableList() {
         return List.of("external_system_config");
-    }
-
-    private JpaRepository[] getAdminConfigJPARepositories() {
-        JpaRepository[] adminConfigRepositories = {
-                msg91ConfigRepository,
-                identifierUserAssignmentRepository,
-                identifierSourceRepository,
-                genderRepository,
-                catchmentRepository,
-                locationMappingRepository,
-                locationRepository,
-                addressLevelTypeRepository,
-                storageManagementConfigRepository,
-                organisationConfigRepository,
-        };
-        return adminConfigRepositories;
     }
 
     public List<String> getAdminConfigJPATableList() {
@@ -1128,24 +994,14 @@ public class OrganisationService {
 
     public void deleteTransactionalData(Organisation organisation) {
         deleteNonRepositoryTransactionalData(organisation);
-        if (organisation.getParentOrganisationId() != null) {
-            Arrays.asList(getTxCrudRepositories()).forEach(this::deleteAll);
-            Arrays.asList(getTxJpaRepositories()).forEach(this::deleteAll);
-        } else {
-            getTxCrudTableList().forEach(tableName -> deleteDataFromPublicTableForOrg(tableName, organisation));
-            getTxJpaTableList().forEach(tableName -> deleteDataFromPublicTableForOrg(tableName, organisation));
-        }
+        getTxCrudTableList().forEach(tableName -> deleteDataFromPublicTableForOrg(tableName, organisation));
+        getTxJpaTableList().forEach(tableName -> deleteDataFromPublicTableForOrg(tableName, organisation));
     }
 
     public void deleteMetadata(Organisation organisation) {
         deleteNonRepositoryMetadata(organisation);
-        if (organisation.getParentOrganisationId() != null) {
-            Arrays.asList(getMetadataJpaRepositories()).forEach(this::deleteAll);
-            Arrays.asList(getMetadataCrudRepositories()).forEach(this::deleteAll);
-        } else {
-            getMetadataJpaTableList().forEach(tableName -> deleteDataFromPublicTableForOrg(tableName, organisation));
-            getMetadataCrudTableList().forEach(tableName -> deleteDataFromPublicTableForOrg(tableName, organisation));
-        }
+        getMetadataJpaTableList().forEach(tableName -> deleteDataFromPublicTableForOrg(tableName, organisation));
+        getMetadataCrudTableList().forEach(tableName -> deleteDataFromPublicTableForOrg(tableName, organisation));
         userRepository.findAllByOrganisationId(organisation.getId()).stream().forEach(user -> user.setSyncSettings(new JsonObject()));
     }
 
@@ -1172,13 +1028,8 @@ public class OrganisationService {
         removeCatchmentAssignmentAndDeleteNonAdminUsers(organisation);
         deleteNonDefaultGroupsAndTheirMappings();
         deleteNonRepositoryAdminConfigData(organisation);
-        if (organisation.getParentOrganisationId() != null) {
-            Arrays.asList(getAdminConfigCrudRepositories()).forEach(this::deleteAll);
-            Arrays.asList(getAdminConfigJPARepositories()).forEach(this::deleteAll);
-        } else {
-            getAdminConfigCrudTableList().forEach(tableName -> deleteDataFromPublicTableForOrg(tableName, organisation));
-            getAdminConfigJPATableList().forEach(tableName -> deleteDataFromPublicTableForOrg(tableName, organisation));
-        }
+        getAdminConfigCrudTableList().forEach(tableName -> deleteDataFromPublicTableForOrg(tableName, organisation));
+        getAdminConfigJPATableList().forEach(tableName -> deleteDataFromPublicTableForOrg(tableName, organisation));
     }
 
     private void deleteNonDefaultGroupsAndTheirMappings() {
@@ -1200,14 +1051,6 @@ public class OrganisationService {
     public void deleteNonRepositoryAdminConfigData(Organisation organisation) {
         String catchmentAddressMappingDeletionQuery = "delete from catchment_address_mapping cam using address_level al where cam.addresslevel_id = al.id and al.organisation_id = %d and al.organisation_id > 1";
         jdbcTemplate.execute(String.format(catchmentAddressMappingDeletionQuery, organisation.getId()));
-    }
-
-    private void deleteAll(JpaRepository repository) {
-        repository.deleteAllInBatch();
-    }
-
-    private void deleteAll(CrudRepository repository) {
-        repository.deleteAll();
     }
 
     public void deleteMediaContent(boolean deleteMetadata) {

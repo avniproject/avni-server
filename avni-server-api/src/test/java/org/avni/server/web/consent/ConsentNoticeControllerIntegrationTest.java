@@ -90,14 +90,6 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
     private org.avni.server.service.builder.TestProgramService testProgramService;
     @Autowired
     private org.avni.server.service.builder.TestEncounterTypeService testEncounterTypeService;
-    @Autowired
-    private org.avni.server.dao.consent.ConsentNoticePurposeLinkRepository purposeLinkRepository;
-    @Autowired
-    private org.avni.server.dao.consent.ConsentNoticeRecipientRepository recipientRepository;
-    @Autowired
-    private org.avni.server.dao.consent.ConsentNoticePurposeRepository purposeRepository;
-    @Autowired
-    private org.avni.server.dao.consent.ConsentPersonalDataItemRepository dataItemRepository;
 
     private TestDataSetupService.TestOrganisationData organisationData;
     private SubjectType subjectType;
@@ -451,13 +443,10 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
     }
 
     /**
-     * A child organisation's metadata delete runs each repository's batch delete under the child's login (the parent
-     * branch of OrganisationService.deleteMetadata), notices first. This runs exactly those two deletes, with notices
-     * in both the child and its parent: the child's go, the parent's stay. The whole child reset is not run here: on
-     * 19.0 @ 3f0e7faac it fails on group_dashboard and dashboard_filter even with no notices, before and after this card.
+     * A child organisation's reset, with notices in both the child and its parent: the child's go, the parent's stay.
      */
     @Test
-    public void aChildOrganisationsNoticeDeletesTakeOnlyItsOwnNotices() {
+    public void aChildOrganisationsResetTakesOnlyItsOwnNotices() {
         TestDataSetupService.TestOrganisationData parent = testDataSetupService.setupOrganisation("noticeparent");
         asAdmin(parent);
         SubjectType parentPerson = testSubjectTypeService.createWithDefaults(new SubjectTypeBuilder().setMandatoryFieldsForNewEntity().setName("Person").build());
@@ -469,16 +458,9 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
         service.publish(cloneOf(first).getUuid(), "2026.2.0", false);
         cloneOf(liveNotice());
 
-        asAdmin();
-        // avniproject/avni-server#1140's parts go first, as getMetadataJpaRepositories lists them
-        purposeLinkRepository.deleteAllInBatch();
-        recipientRepository.deleteAllInBatch();
-        purposeRepository.deleteAllInBatch();
-        dataItemRepository.deleteAllInBatch();
-        publishedRepository.deleteAllInBatch();
-        versionRepository.deleteAllInBatch();
+        resetMetadataOf(organisationData.getOrganisationId());
 
-        assertNoNoticesLeftFor(organisationData.getOrganisationId(), false);
+        assertNoNoticesLeftFor(organisationData.getOrganisationId());
         assertEquals(Integer.valueOf(1), jdbcTemplate.queryForObject("select count(*)::int from public.published_consent_notice where organisation_id = ?", Integer.class, parent.getOrganisationId()));
         assertEquals(Integer.valueOf(1), jdbcTemplate.queryForObject("select count(*)::int from public.consent_notice_version where organisation_id = ?", Integer.class, parent.getOrganisationId()));
     }
@@ -564,17 +546,12 @@ public class ConsentNoticeControllerIntegrationTest extends AbstractControllerIn
     }
 
     private void assertNoNoticesLeftFor(Long organisationId) {
-        assertNoNoticesLeftFor(organisationId, true);
-    }
-
-    private void assertNoNoticesLeftFor(Long organisationId, boolean subjectTypesToo) {
         setUser(userRepository.getDefaultSuperAdmin());
         assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from public.published_consent_notice where organisation_id = ?", Integer.class, organisationId));
         assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from public.consent_notice_version where organisation_id = ?", Integer.class, organisationId));
         for (String table : List.of("consent_notice_purpose_link", "consent_notice_recipient", "consent_notice_purpose", "consent_personal_data_item"))
             assertEquals(table, Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from public." + table + " where organisation_id = ?", Integer.class, organisationId));
-        if (subjectTypesToo)
-            assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from public.subject_type where organisation_id = ?", Integer.class, organisationId));
+        assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject("select count(*)::int from public.subject_type where organisation_id = ?", Integer.class, organisationId));
     }
 
     // ---- the web routes ----
