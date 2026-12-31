@@ -53,6 +53,7 @@ public class CommentService implements ScopeAwareService<Comment> {
     }
 
     public Comment deleteComment(Comment comment) {
+        commentThreadRepository.setChangedForSync(comment.getCommentThread(), comment.getSubject());
         comment.setVoided(true);
         return commentRepository.saveEntity(comment);
     }

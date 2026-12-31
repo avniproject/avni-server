@@ -6,6 +6,7 @@ import org.avni.server.common.AbstractControllerIntegrationTest;
 import org.avni.server.dao.ChecklistDetailRepository;
 import org.avni.server.dao.ChecklistItemRepository;
 import org.avni.server.dao.ChecklistRepository;
+import org.avni.server.dao.CommentRepository;
 import org.avni.server.dao.CommentThreadRepository;
 import org.avni.server.dao.EncounterRepository;
 import org.avni.server.dao.OrganisationConfigRepository;
@@ -22,9 +23,12 @@ import org.avni.server.domain.factory.txn.SubjectBuilder;
 import org.avni.server.domain.factory.txn.TestUserSubjectAssignmentBuilder;
 import org.avni.server.domain.metadata.SubjectTypeBuilder;
 import org.avni.server.domain.sync.SyncEntityName;
+import org.avni.server.service.SubjectMigrationService;
 import org.avni.server.service.UserService;
 import org.avni.server.service.builder.*;
 import org.avni.server.service.sync.TestSyncService;
+import org.avni.server.web.request.CommentContract;
+import org.avni.server.web.request.CommentThreadContract;
 import org.avni.server.web.request.EntitySyncStatusContract;
 import org.avni.server.web.request.syncAttribute.UserSyncSettings;
 import org.avni.server.web.response.slice.SlicedResources;
@@ -74,11 +78,15 @@ public class CommentSyncTest extends AbstractControllerIntegrationTest {
     @Autowired
     private UserService userService;
     @Autowired
+    private SubjectMigrationService subjectMigrationService;
+    @Autowired
     private UserSubjectRepository userSubjectRepository;
     @Autowired
     private UserSubjectAssignmentRepository userSubjectAssignmentRepository;
     @Autowired
     private OrganisationConfigRepository organisationConfigRepository;
+    @Autowired
+    private CommentRepository commentRepository;
     @Autowired
     private CommentThreadRepository commentThreadRepository;
     @Autowired
@@ -336,6 +344,76 @@ public class CommentSyncTest extends AbstractControllerIntegrationTest {
         assertEquals(Collections.singletonList(thread.getUuid()), sortedUuids(getAllCommentThreadsInSlicesOfTwo(personSubjectType)));
     }
 
+    // The app syncs threads before comments, and on Realm it cannot save a comment whose thread it does not have.
+    // These tests are not transactional, because the modified dates have to move on between the steps.
+    @Test
+    public void replyFromThePhoneSendsItsThreadAgain() throws InterruptedException {
+        Individual subject = saveSubject(personSubjectType, catchmentData.getAddressLevel1());
+        CommentThread thread = saveThreadWithComment(subject);
+        setUser(user.getUsername());
+        DateTime lastSync = timeAfterEverythingSoFar();
+
+        CommentContract reply = commentContract("reply", subject, thread.getUuid());
+        commentController.save(reply);
+
+        List<Comment> syncedComments = getCommentsSince(lastSync);
+        List<CommentThread> syncedThreads = getCommentThreadsSince(lastSync);
+        assertEquals(Collections.singletonList(reply.getUuid()), sortedUuids(syncedComments));
+        assertEquals(Collections.singletonList(thread.getUuid()), sortedUuids(syncedThreads));
+        // Otherwise a sync that ends between the two gets the comment without the thread.
+        assertFalse(syncedThreads.get(0).getLastModifiedDateTime().isAfter(syncedComments.get(0).getLastModifiedDateTime()));
+    }
+
+    // The database refuses a change to a thread whose sync is not disabled when its subject's is.
+    @Test
+    public void commentsOnASubjectWithSyncDisabledCanStillBeUploadedDeletedAndMoved() {
+        Individual subject = new SubjectBuilder().withMandatoryFieldsForNewEntity().withSubjectType(personSubjectType).withLocation(catchmentData.getAddressLevel1()).build();
+        subject.setSyncDisabled(true);
+        subject = testSubjectService.save(subject);
+        setUser(user.getUsername());
+
+        CommentThreadContract thread = new CommentThreadContract();
+        thread.setUuid(UUID.randomUUID().toString());
+        thread.setStatus(CommentThread.CommentThreadStatus.Open.name());
+        thread.setOpenDateTime(DateTime.now());
+        commentThreadController.save(thread);
+        CommentContract first = commentContract("first", subject, thread.getUuid());
+        commentController.save(first);
+        commentController.save(commentContract("reply", subject, thread.getUuid()));
+        assertEquals(200, commentController.deleteComment(commentRepository.findByUuid(first.getUuid()).getId()).getStatusCode().value());
+        subjectMigrationService.changeSubjectAddressLevel(subject, catchmentData.getAddressLevel2());
+
+        assertTrue(commentRepository.findByUuid(first.getUuid()).isVoided());
+    }
+
+    @Test
+    public void commentDeletedOnTheWebSendsItsThreadAgain() throws InterruptedException {
+        CommentThread thread = saveThreadWithComment(saveSubject(personSubjectType, catchmentData.getAddressLevel1()));
+        Comment comment = firstComment(thread);
+        setUser(user.getUsername());
+        DateTime lastSync = timeAfterEverythingSoFar();
+
+        commentController.deleteComment(comment.getId());
+
+        assertEquals(Collections.singletonList(comment.getUuid()), sortedUuids(getCommentsSince(lastSync)));
+        assertEquals(Collections.singletonList(thread.getUuid()), sortedUuids(getCommentThreadsSince(lastSync)));
+    }
+
+    @Test
+    public void subjectMovedIntoTheCatchmentBringsItsOldCommentsAndThreads() throws InterruptedException {
+        Individual movedSubject = saveSubject(personSubjectType, catchmentData.getAddressLevel2());
+        CommentThread thread = saveThreadWithComment(movedSubject);
+        saveThreadWithComment(saveSubject(personSubjectType, catchmentData.getAddressLevel1()));
+        setUser(user.getUsername());
+        DateTime lastSync = timeAfterEverythingSoFar();
+
+        subjectMigrationService.changeSubjectAddressLevel(movedSubject, catchmentData.getAddressLevel1());
+
+        // Only the moved subject's, not those of the subject that was already in the catchment.
+        assertEquals(Collections.singletonList(firstComment(thread).getUuid()), sortedUuids(getCommentsSince(lastSync)));
+        assertEquals(Collections.singletonList(thread.getUuid()), sortedUuids(getCommentThreadsSince(lastSync)));
+    }
+
     @Test
     @Transactional
     public void encounterProgramEnrolmentAndProgramEncounterSyncForUserSubjectTypeReturnOnlyOwnUserSubjectData() throws Exception {
@@ -549,6 +627,30 @@ public class CommentSyncTest extends AbstractControllerIntegrationTest {
 
     private List<Comment> getCommentsAsSlice(SubjectType subjectType) {
         return contentOf(commentController.getCommentsByOperatingIndividualScopeAsSlice(DateTime.now().minusDays(1), DateTime.now(), subjectType.getUuid(), PageRequest.of(0, 10)));
+    }
+
+    private CommentContract commentContract(String text, Individual subject, String threadUuid) {
+        CommentContract contract = new CommentContract();
+        contract.setUuid(UUID.randomUUID().toString());
+        contract.setText(text);
+        contract.setSubjectUUID(subject.getUuid());
+        contract.setCommentThreadUUID(threadUuid);
+        return contract;
+    }
+
+    private DateTime timeAfterEverythingSoFar() throws InterruptedException {
+        Thread.sleep(20);
+        DateTime time = DateTime.now();
+        Thread.sleep(20);
+        return time;
+    }
+
+    private List<CommentThread> getCommentThreadsSince(DateTime lastSync) {
+        return contentOf(commentThreadController.getCommentThreadsByOperatingIndividualScopeAsSlice(lastSync, DateTime.now().plusMinutes(1), personSubjectType.getUuid(), PageRequest.of(0, 10)));
+    }
+
+    private List<Comment> getCommentsSince(DateTime lastSync) {
+        return contentOf(commentController.getCommentsByOperatingIndividualScopeAsSlice(lastSync, DateTime.now().plusMinutes(1), personSubjectType.getUuid(), PageRequest.of(0, 10)));
     }
 
     private <T> List<T> contentOf(CollectionModel<EntityModel<T>> collectionModel) {

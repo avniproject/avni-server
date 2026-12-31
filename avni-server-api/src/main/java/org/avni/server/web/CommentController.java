@@ -137,6 +137,9 @@ public class CommentController extends AbstractController<Comment> implements Re
         logger.info(String.format("Saving comment with UUID %s", commentContract.getUuid()));
         Individual subject = individualRepository.findByUuid(commentContract.getSubjectUUID());
         CommentThread commentThread = commentThreadRepository.findByUuid(commentContract.getCommentThreadUUID());
+        if (commentThread != null) {
+            commentThreadRepository.setChangedForSync(commentThread, subject);
+        }
         Comment comment = newOrExistingEntity(commentRepository, commentContract, new Comment());
         comment.setText(commentContract.getText());
         comment.setSubject(subject);

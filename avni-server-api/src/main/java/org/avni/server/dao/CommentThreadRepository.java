@@ -56,6 +56,26 @@ public interface CommentThreadRepository extends TransactionalDataRepository<Com
 
     List<CommentThread> findDistinctByIsVoidedFalseAndCommentsIsVoidedFalseAndComments_SubjectOrderByOpenDateTimeDescIdDesc(Individual subject);
 
+    /**
+     * Sends the thread again with a comment on it, because another phone may not have the thread.
+     * Call it before saving the comment, so that the thread is not dated after the comment.
+     * Nothing on a subject with sync disabled is sent, and the database refuses the update if the thread is not marked so too.
+     */
+    default void setChangedForSync(CommentThread commentThread, Individual subject) {
+        if (subject.isSyncDisabled()) return;
+        commentThread.updateAudit();
+        saveAndFlush(commentThread);
+    }
+
+    // No offset by id as in the other entities, so that a thread is never dated after its comments.
+    @Modifying(clearAutomatically = true)
+    @Query(value = "update comment_thread ct set last_modified_date_time = current_timestamp, last_modified_by_id = :lastModifiedById" +
+            " from comment c where c.comment_thread_id = ct.id and c.subject_id = :individualId and c.sync_disabled = false", nativeQuery = true)
+    void setChangedForSync(Long individualId, Long lastModifiedById);
+    default void setChangedForSync(Individual individual) {
+        this.setChangedForSync(individual.getId(), UserContextHolder.getUserId());
+    }
+
     @Modifying
     @Query(value = "update comment_thread e set is_voided = true, last_modified_date_time = (current_timestamp + random() * 5000 * (interval '1 millisecond')), last_modified_by_id = :lastModifiedById " +
             "from individual i, comment c" +

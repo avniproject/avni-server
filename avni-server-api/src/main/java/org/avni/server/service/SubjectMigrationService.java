@@ -42,6 +42,8 @@ public class SubjectMigrationService implements ScopeAwareService<SubjectMigrati
     private final ConceptRepository conceptRepository;
     private final IndividualService individualService;
     private final AvniJobRepository avniJobRepository;
+    private final CommentThreadRepository commentThreadRepository;
+    private final CommentRepository commentRepository;
 
     public enum BulkSubjectMigrationModes {
         byAddress,
@@ -60,7 +62,8 @@ public class SubjectMigrationService implements ScopeAwareService<SubjectMigrati
                                    GroupSubjectRepository groupSubjectRepository, AddressLevelService addressLevelService,
                                    ChecklistRepository checklistRepository,
                                    ChecklistItemRepository checklistItemRepository,
-                                   IndividualRelationshipRepository individualRelationshipRepository, AccessControlService accessControlService, LocationRepository locationRepository, ConceptRepository conceptRepository, IndividualService individualService, AvniJobRepository avniJobRepository) {
+                                   IndividualRelationshipRepository individualRelationshipRepository, AccessControlService accessControlService, LocationRepository locationRepository, ConceptRepository conceptRepository, IndividualService individualService, AvniJobRepository avniJobRepository,
+                                   CommentThreadRepository commentThreadRepository, CommentRepository commentRepository) {
         this.entityApprovalStatusRepository = entityApprovalStatusRepository;
         this.subjectMigrationRepository = subjectMigrationRepository;
         this.subjectTypeRepository = subjectTypeRepository;
@@ -78,6 +81,8 @@ public class SubjectMigrationService implements ScopeAwareService<SubjectMigrati
         this.conceptRepository = conceptRepository;
         this.individualService = individualService;
         this.avniJobRepository = avniJobRepository;
+        this.commentThreadRepository = commentThreadRepository;
+        this.commentRepository = commentRepository;
     }
 
     @Override
@@ -159,6 +164,8 @@ public class SubjectMigrationService implements ScopeAwareService<SubjectMigrati
             checklistItemRepository.setChangedForSync(individual);
             checklistRepository.setChangedForSync(individual);
             individualRelationshipRepository.setChangedForSync(individual);
+            commentThreadRepository.setChangedForSync(individual);
+            commentRepository.setChangedForSync(individual);
         }
     }
 

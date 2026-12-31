@@ -39,6 +39,14 @@ public interface CommentRepository extends TransactionalDataRepository<Comment>,
         ) > 0;
     }
 
+    @Modifying(clearAutomatically = true)
+    @Query(value = "update comment c set last_modified_date_time = (current_timestamp + c.id * (interval '1 millisecond')/1000), last_modified_by_id = :lastModifiedById" +
+            " where c.subject_id = :individualId", nativeQuery = true)
+    void setChangedForSync(Long individualId, Long lastModifiedById);
+    default void setChangedForSync(Individual individual) {
+        this.setChangedForSync(individual.getId(), UserContextHolder.getUserId());
+    }
+
     @Modifying
     @Query(value = "update comment e set is_voided = true, last_modified_date_time = (current_timestamp + random() * 5000 * (interval '1 millisecond')), last_modified_by_id = :lastModifiedById " +
             "from individual i" +

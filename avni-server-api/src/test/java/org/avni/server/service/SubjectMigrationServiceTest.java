@@ -64,6 +64,10 @@ public class SubjectMigrationServiceTest {
     private IndividualService individualService;
     @Mock
     private AvniJobRepository avniJobRepository;
+    @Mock
+    private CommentThreadRepository commentThreadRepository;
+    @Mock
+    private CommentRepository commentRepository;
 
     private SubjectMigrationService subjectMigrationService;
 
@@ -74,7 +78,7 @@ public class SubjectMigrationServiceTest {
                 subjectTypeRepository, individualRepository, encounterRepository, programEnrolmentRepository,
                 programEncounterRepository, groupSubjectRepository, addressLevelService, checklistRepository,
                 checklistItemRepository, individualRelationshipRepository, accessControlService, locationRepository,
-                conceptRepository, individualService, avniJobRepository);
+                conceptRepository, individualService, avniJobRepository, commentThreadRepository, commentRepository);
 
         Concept textConcept = new Concept();
         textConcept.setUuid(SYNC_CONCEPT_1_UUID);
